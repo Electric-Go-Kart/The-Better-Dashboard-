@@ -22,7 +22,9 @@ qt_add_qml_module(appQMLCDash
             test.h test.cpp
             Backend/cancontroller.h Backend/cancontroller.cpp
             Backend/camerafeed.h Backend/camerafeed.cpp
+            Backend/ml_debug_feed.h Backend/ml_debug_feed.cpp
             Backend/lidarfeed.h Backend/lidarfeed.cpp
+            Backend/plannerfeed.h Backend/plannerfeed.cpp
             Backend/stl27lreader.h Backend/stl27lreader.cpp
             Backend/detectionmodel.h Backend/detectionmodel.cpp
             Backend/detectionfeed.h Backend/detectionfeed.cpp
@@ -33,6 +35,7 @@ qt_add_qml_module(appQMLCDash
         QML_FILES
             UI/Dashboard/App.qml
             UI/Dashboard/SettingsPage.qml
+            UI/Dashboard/MlDebugWindow.qml
             UI/Dashboard/VehicleExplorerPage.qml
             UI/Dashboard/WhatTheKartSeesPage.qml
             UI/Dashboard/DetectionIcon.qml

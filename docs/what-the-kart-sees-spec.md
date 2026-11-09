@@ -5,12 +5,15 @@ worker-thread pipeline are planned (see "Pi integration").
 
 ## 1. Purpose
 
-A bird's-eye view (BEV) screen, opened from Settings, showing what is around the kart out to
+A bird's-eye view (BEV), opened from the main dashboard's right-edge KART VIEW button or from
+Settings, showing what is around the kart out to
 20 m. It uses small 2D icons and signals, not camera video. Anything the cameras cannot
 classify, including everything outside the camera view, still appears as an `unknown` icon with
 an approximate distance.
 
-Available at any speed (driver awareness), unlike Settings itself.
+The main-dashboard button opens a right-side sliding panel at any speed (driver awareness),
+unlike Settings itself. Close the panel with its Close button or Escape. Settings retains its
+full-page view.
 
 ## 2. Design choices
 
@@ -30,7 +33,8 @@ Available at any speed (driver awareness), unlike Settings itself.
 | Update rate | Target 20 to 30 Hz. Bridge sends at 25 Hz. Icons animate over 40 ms. |
 | Kart size | Adjustable, see section 3 |
 | Camera stream | Still received by `CameraFeed` but not displayed. Kept for the detector and debugging. |
-| Lidar dots | Dim raw lidar returns drawn behind the icons |
+| Lidar dots | Recent raw dashboard LiDAR returns drawn behind the icons |
+| Planner overlay | Experimental planner state, target speed, deceleration, gap and nudge; estimated path, swept corridor and lane edges when a lane is available |
 
 ## 3. Tunables
 
@@ -58,6 +62,7 @@ Environment variables on the dash:
 | `DASH_DETECTION_PORT` | 5602 | UDP port for detections |
 | `DASH_LIDAR_PORT` | 5601 | UDP port for raw lidar scans |
 | `DASH_CAMERA_PORT` | 5600 | UDP port for camera JPEG frames |
+| `DASH_PLANNER_PORT` | 5609 | UDP port for experimental planner debug data |
 | `DASH_BEV_DEMO` | 0 | `1` shows moving fake objects without any bridge |
 
 ## 4. Data contract
@@ -86,6 +91,15 @@ unchanged, rows are updated in place so QML delegates and animations are not rec
 
 Page: [WhatTheKartSeesPage.qml](../UI/Dashboard/WhatTheKartSeesPage.qml). Icons:
 [DetectionIcon.qml](../UI/Dashboard/DetectionIcon.qml).
+
+The experimental planner sends a separate copy of the `eb_view.py` debug packet to port 5609,
+so both views can run together. The overlay is an estimate, not a measured road boundary or
+a safety guarantee. The dashboard clears it after one second without a valid packet. LiDAR dots
+always use the dashboard's own raw feed, independently of the planner. Returns are refreshed
+by bearing and expire after 0.5 seconds without a replacement. They are not motion-compensated,
+so moving objects or kart motion may leave short-lived trails.
+The planner port listens on all IPv4 interfaces for the Pi split. Use a trusted network and
+restrict access with a firewall; UDP messages are unauthenticated.
 
 ## 5. CARLA test setup (desktop)
 

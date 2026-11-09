@@ -1,0 +1,8 @@
+scenario lead-slow, cruise 4.0 m/s, vision on
+duration 600 s
+collisions: 0 []
+closest approach to the scenario object (bbox-ish): 0.72 m
+AEB time: 0.0 s, states: {'cruise': 12000}
+min speed -0.01 m/s, final 0.00 m/s
+lane: rms 0.01 m  max 0.06 m
+lane estimate missing 100.0 % of the time

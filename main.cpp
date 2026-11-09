@@ -9,7 +9,9 @@
 #include "Backend/dashboardcontroller.h"
 #include "Backend/cancontroller.h"
 #include "Backend/camerafeed.h"
+#include "Backend/ml_debug_feed.h"
 #include "Backend/lidarfeed.h"
+#include "Backend/plannerfeed.h"
 #include "Backend/stl27lreader.h"
 #include "Backend/detectionmodel.h"
 #include "Backend/detectionfeed.h"
@@ -109,6 +111,9 @@ int main(int argc, char *argv[])
                       sensorBindAddress);
     engine.addImageProvider("kartcam", new CameraImageProvider(cameraFeed.store()));
     engine.rootContext()->setContextProperty("cameraFeed", &cameraFeed);
+    MlDebugFeed mlDebugFeed;
+    engine.addImageProvider("mldebug", new CameraImageProvider(mlDebugFeed.store()));
+    engine.rootContext()->setContextProperty("mlDebugFeed", &mlDebugFeed);
 
     LidarFeed lidarFeed;
     lidarFeed.listen(qEnvironmentVariableIntValue("DASH_LIDAR_PORT") > 0
@@ -116,6 +121,12 @@ int main(int argc, char *argv[])
                          : quint16(5601),
                      sensorBindAddress);
     engine.rootContext()->setContextProperty("lidarFeed", &lidarFeed);
+
+    PlannerFeed plannerFeed;
+    plannerFeed.listen(qEnvironmentVariableIntValue("DASH_PLANNER_PORT") > 0
+                           ? quint16(qEnvironmentVariableIntValue("DASH_PLANNER_PORT"))
+                           : quint16(5609));
+    engine.rootContext()->setContextProperty("plannerFeed", &plannerFeed);
 
     // DASH_LIDAR_SOURCE=serial reads a real STL-27L; the default is the CARLA UDP feed.
     Stl27lReader stl27l;

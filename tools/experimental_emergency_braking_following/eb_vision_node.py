@@ -20,6 +20,7 @@ import cv2
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ml_camera_harness as ml  # noqa: E402
+from debug_stream import DebugPublisher  # noqa: E402
 
 
 def main():
@@ -44,6 +45,7 @@ def main():
     a = ap.parse_args()
 
     yolo = ml.YoloNcnn(a) if a.backend == "ncnn" else ml.YoloTorch(a)
+    debug = DebugPublisher(5622)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     dest = (a.out_host, a.out_port)
     n, busy, t_rep = 0, 0.0, time.time()
@@ -56,7 +58,10 @@ def main():
         h, w = img.shape[:2]
         boxes = [{"cls": ml.COCO_TO_BEV[cid], "conf": round(float(score), 3), "u0": float(x), "u1": float(x + bw),
                   "v0": float(y), "v1": float(y + bh)} for score, cid, x, y, bw, bh in dets]
-        sock.sendto(json.dumps({"t": time.time(), "w": w, "h": h, "boxes": boxes}).encode(), dest)
+        packet = json.dumps({"t": time.time(), "w": w, "h": h, "boxes": boxes}).encode()
+        sock.sendto(packet, dest)
+        if debug.ready():
+            debug.send(b"J" + packet)
         n += 1
         if a.show:
             for bx in boxes:
@@ -69,6 +74,7 @@ def main():
             print(f"yolo {1000 * busy / n:5.1f} ms/frame, {n / (time.time() - t_rep):4.1f} fps, {len(boxes)} boxes last frame")
             n, busy, t_rep = 0, 0.0, time.time()
     source.close()
+    debug.close()
 
 
 if __name__ == "__main__":

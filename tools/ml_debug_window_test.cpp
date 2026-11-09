@@ -1,0 +1,132 @@
+#include "Backend/ml_debug_feed.h"
+#include "Backend/plannerfeed.h"
+
+#include <QBuffer>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlContext>
+#include <QQmlEngine>
+#include <QNetworkDatagram>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QThread>
+
+static void wait(int ms)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < ms) {
+        QCoreApplication::processEvents();
+        QThread::msleep(5);
+    }
+}
+
+static bool hasItem(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name)
+        return true;
+    for (QQuickItem *child : item->childItems())
+        if (hasItem(child, name))
+            return true;
+    return false;
+}
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    qmlRegisterModule("QMLCDash", 1, 0);
+    QUdpSocket camera, yolo;
+    if (!camera.bind(QHostAddress::LocalHost, quint16(5620))
+        || !yolo.bind(QHostAddress::LocalHost, quint16(5622)))
+        qFatal("debug test ports unavailable");
+    MlDebugFeed debug;
+    PlannerFeed planner;
+    QQmlEngine engine;
+    engine.addImageProvider("mldebug", new CameraImageProvider(debug.store()));
+    engine.rootContext()->setContextProperty("mlDebugFeed", &debug);
+    engine.rootContext()->setContextProperty("plannerFeed", &planner);
+    bool qmlError = false;
+    QObject::connect(&engine, &QQmlEngine::warnings, [&qmlError](const QList<QQmlError> &errors) {
+        for (const QQmlError &error : errors)
+            qWarning() << error;
+        qmlError = true;
+    });
+    QQmlComponent component(&engine, QUrl::fromLocalFile(QStringLiteral(DEBUG_PAGE_PATH)));
+    QObject *object = component.create();
+    if (!object) {
+        qWarning() << component.errors();
+        qFatal("debug window failed to load");
+    }
+    QQuickWindow *window = qobject_cast<QQuickWindow *>(object);
+    if (!window) qFatal("debug page is not a window");
+    QObject *host = window->findChild<QObject *>("mlDebugPiHost");
+    if (!host) qFatal("Pi host field not found");
+    host->setProperty("text", "127.0.0.1");
+    window->show();
+    wait(100);
+    if (!camera.hasPendingDatagrams() || !yolo.hasPendingDatagrams())
+        qFatal("debug subscriptions not sent");
+    const QNetworkDatagram request = camera.receiveDatagram();
+    yolo.receiveDatagram();
+    if (request.data() != "KART_DEBUG_V1") qFatal("wrong subscription");
+    QImage image(100, 50, QImage::Format_RGB32);
+    image.fill(Qt::green);
+    QByteArray jpeg;
+    QBuffer buffer(&jpeg);
+    buffer.open(QIODevice::WriteOnly);
+    if (!image.save(&buffer, "JPEG")) qFatal("JPEG encoding failed");
+    camera.writeDatagram("I" + jpeg, request.senderAddress(), request.senderPort());
+    yolo.writeDatagram(R"(J{"w":100,"h":50,"boxes":[{"u0":10,"v0":10,"u1":30,"v1":30,"cls":"person","conf":0.9}]})",
+                       request.senderAddress(), request.senderPort());
+    wait(100);
+    if (!debug.cameraLive() || !debug.yoloLive() || debug.boxes().size() != 1)
+        qFatal("debug frames not received");
+    if (!hasItem(window->contentItem(), "yoloDebugBox"))
+        qFatal("YOLO box was not rendered");
+    wait(2100);
+    if (debug.cameraLive() || debug.yoloLive() || !debug.boxes().isEmpty())
+        qFatal("stale debug data did not expire");
+    camera.writeDatagram("I" + jpeg, request.senderAddress(), request.senderPort());
+    yolo.writeDatagram(R"(J{"w":100,"h":50,"boxes":[]})", request.senderAddress(), request.senderPort());
+    wait(100);
+    if (!debug.cameraLive() || !debug.yoloLive())
+        qFatal("debug data did not recover after going stale");
+    window->hide();
+    wait(100);
+    bool cameraStop = false, yoloStop = false;
+    while (camera.hasPendingDatagrams())
+        cameraStop |= camera.receiveDatagram().data() == "KART_DEBUG_STOP_V1";
+    while (yolo.hasPendingDatagrams())
+        yoloStop |= yolo.receiveDatagram().data() == "KART_DEBUG_STOP_V1";
+    if (!cameraStop || !yoloStop || debug.cameraLive() || debug.yoloLive())
+        qFatal("debug stream did not stop");
+    delete object;
+    engine.rootContext()->setContextProperty("dashboardController",
+        QVariantMap{{"uiBrightness", 1.0}, {"unitsSystem", "Metric"}, {"driveMode", "Normal"},
+                    {"canStatus", "offline"}, {"canOnline", false}});
+    engine.rootContext()->setContextProperty("canController",
+        QVariantMap{{"debugFramesEnabled", false}, {"debugFrameLog", ""}});
+    QQmlComponent settings(&engine, QUrl::fromLocalFile(QStringLiteral(SETTINGS_PATH)));
+    QObject *settingsObject = settings.create();
+    if (!settingsObject) {
+        qWarning() << settings.errors();
+        qFatal("settings failed to load");
+    }
+    QObject *button = settingsObject->findChild<QObject *>("openMlDebug");
+    QObject *settingsWindow = settingsObject->findChild<QObject *>("mlDebugWindow");
+    if (!button || !settingsWindow) qFatal("settings debug controls not found");
+    QObject *settingsHost = settingsWindow->findChild<QObject *>("mlDebugPiHost");
+    if (!settingsHost) qFatal("settings debug host not found");
+    settingsHost->setProperty("text", "127.0.0.1");
+    if (!QMetaObject::invokeMethod(button, "clicked")) qFatal("could not click debug button");
+    wait(100);
+    if (!settingsWindow->property("visible").toBool() || !debug.active())
+        qFatal("settings button did not open and subscribe");
+    settingsWindow->setProperty("visible", false);
+    wait(100);
+    if (debug.active()) qFatal("closing settings window did not stop debug");
+    delete settingsObject;
+    if (qmlError) qFatal("QML emitted runtime errors");
+    return 0;
+}

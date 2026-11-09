@@ -14,7 +14,8 @@ Item {
     property bool showCanDebug: canController.debugFramesEnabled
 
     function resetInactivityTimer() {
-        inactivityTimer.restart()
+        if (!debugWindow.visible)
+            inactivityTimer.restart()
     }
 
     function returnToMainDash() {
@@ -247,6 +248,17 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                     }
                 }
+                Button {
+                    width: 190
+                    height: 42
+                    objectName: "openMlDebug"
+                    text: "ML Sensor Debug"
+                    onClicked: {
+                        debugWindow.show()
+                        debugWindow.raise()
+                        root.resetInactivityTimer()
+                    }
+                }
             }
 
             Rectangle {
@@ -348,5 +360,16 @@ Item {
         repeat: false
         running: true
         onTriggered: root.returnToMainDash()
+    }
+
+    MlDebugWindow {
+        id: debugWindow
+        objectName: "mlDebugWindow"
+        onVisibleChanged: {
+            if (visible)
+                inactivityTimer.stop()
+            else
+                inactivityTimer.restart()
+        }
     }
 }

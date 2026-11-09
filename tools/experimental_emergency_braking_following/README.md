@@ -58,6 +58,8 @@ distances come from the vehicle's bounding box).
 to the scenario object; `summary.txt` reports collisions, closest approach, AEB time and lane RMS.
 
 Ports: camera 5600 (lane node), 5606 (vision node), lane state 5604, boxes 5607, odometry 5603, debug view 5608.
+The planner also sends the same debug data to the dashboard on 5609. Set `--dashboard-debug-port 0`
+to disable it or change the port and set `DASH_PLANNER_PORT` on the dashboard to match.
 
 ## Seeing what YOLO sees and what is matched
 
@@ -92,6 +94,78 @@ see what the Pi's slower inference costs. The lidar never leaves the desktop: th
 lidar braking is unaffected by the Pi, and `--no-vision` or killing the vision node shows the lidar-only fallback.
 This older `eb_drive.py --pi-host` path does **not** run the planner on the Pi. For the full experimental split,
 use the separate scripts below.
+
+## Pi bench test with the real lidar and camera (no CARLA)
+
+### One-command Pi launcher
+
+After preparing the Pi ML environment and model files as described below, start the sensor bridge, lane and
+YOLO models, and planner in one terminal on the model Pi:
+
+    cd ~/gokart-tools
+    ~/ml-env/bin/python experimental_emergency_braking_following/pi_setup.py bench \
+        --dashboard-host DASHBOARD_IP \
+        --seg-param twinlite_ncnn/out/nano_fp16.param --seg-bin twinlite_ncnn/out/nano_fp16.bin \
+        --yolo-repo YOLO_REPO \
+        --yolo-param YOLO_REPO/sample/ncnn/model/yolo-fastestv2-opt.param \
+        --yolo-bin YOLO_REPO/sample/ncnn/model/yolo-fastestv2-opt.bin
+
+For the full CARLA split, use the same command with `simulation` instead of `bench`, and start the dashboard,
+CARLA and desktop bridge separately as described below. The simulation launcher waits for CARLA to provide
+camera, lidar and wheel odometry; it does not start CARLA or change the simulated control mode.
+
+The launcher forwards the existing local UDP streams to their consumers and reports when camera JPEGs,
+lidar scans, lane and YOLO results, and ego packets are received or go stale. In simulation it also checks
+the simulated wheel-odometry stream. These checks indicate recognizable traffic, **not** sensor calibration,
+model accuracy, capture freshness, or a safe vehicle state. The dashboard connection is not verified by these
+local checks. A failed child stops the other children; Ctrl-C stops them all. The launcher owns the usual Pi
+UDP ports, so do not start a second copy of the nodes alongside it.
+
+In bench mode speed is a fixed `--speed` value (default zero) and yaw is fixed at zero. There is **no measured
+odometry**, CAN or UBOX IMU integration yet; lane wheel odometry is disabled. Use only for stationary bench
+testing, with no actuator control. Sensor geometry defaults are guesses. To pass bridge options, repeat
+`--sensor-arg`, for example `--sensor-arg=--lidar-yaw --sensor-arg=90`. The launcher accepts bridge tuning
+options but rejects host, port and camera geometry overrides that would bypass its checks or mismatch the
+lane node. Use `--help` for launcher options. The lane camera geometry
+and 640x384 letterboxed ncnn export match the CARLA example below; adjust the scripts for a different setup.
+
+Connect the two Pis with Ethernet on a trusted private network and configure an IP address on each end.
+For a direct cable with no DHCP server, for example, configure the model Pi as `192.168.77.2/24` and the
+dashboard Pi as `192.168.77.1/24` on their Ethernet interfaces, with no gateway required for this link.
+Make sure the subnet does not conflict with another network. Check each address with `ip addr`, then ping
+the other Pi; use `--dashboard-host 192.168.77.1` and enter `192.168.77.2` in ML Sensor Debug.
+The existing UDP protocols are unauthenticated and unencrypted; firewall the ports and do not expose them
+to an untrusted network. The dashboard's ML Sensor Debug window connects separately as described below.
+The bench bridge does not send the dashboard's separate raw camera and lidar feeds; those dashboard feeds
+still need their own producers.
+
+### Starting the processes separately
+
+`pi_sensor_bridge.py` replaces CARLA on the Pi: it reads the STL-27L on `/dev/ttyUSB0`, sends scans to UDP 5611,
+camera JPEGs to 5600 and 5606, and a constant-speed ego message to 5612. Copy `tools/` to the Pi, then run it in
+a fourth terminal after the lane node, `eb_vision_node.py` and `pi_planner.py --desktop-host DESKTOP_IP`:
+
+    python experimental_emergency_braking_following/pi_sensor_bridge.py --camera 0 --speed 0 \
+        --wheelbase 1.0 --max-steer-deg 25 --kart-width 1.1 --front-m 0.8 --rear-m 0.8
+
+The speed is a fixed argument, not measured, and the geometry defaults are guesses: measure the kart and set
+them. Use `--lidar-yaw`, `--mirrored` and `--mask FROM,TO` for the sensor's mounting. Nothing here controls an
+actuator; the dashboard shows the planner's steer, throttle and brake as read-outs only.
+
+### ML sensor debug window
+
+With the bridge, lane node, YOLO node and Pi planner running, open **Settings -> ML Sensor Debug** on the
+desktop dashboard. The Pi host defaults to `pi-4-test`; enter its IPv4 address and click **Connect** if the
+hostname does not resolve. The camera shows the TwinLiteNet drivable mask in green and lane mask in red;
+yellow boxes are the latest YOLO results, which are not synchronized with the segmentation frame. The
+top-down lidar shows the planner's existing filtered/downsampled points, not the raw sensor scan.
+
+The window requests debug data from the Pi on UDP 5620 (segmentation) and 5622 (YOLO). Replies use the
+dashboard's ephemeral UDP port. The Pi sends these extra images and boxes only while the window renews
+its subscription; closing it stops the stream, and a lost dashboard times out after 2.5 seconds. The
+normal Pi-local camera/ML traffic and planner debug feed continue as before. Debug image/box updates
+are limited to 5 Hz. The separate planner feed still needs desktop UDP 5609. Use a trusted network:
+the debug protocol has no authentication or encryption and supports one viewer at a time.
 
 ## Full CARLA / Pi split (experimental)
 
@@ -169,14 +243,16 @@ In another desktop terminal, after the hero and Pi processes are running:
     tools/.venv-carla/bin/python tools/experimental_emergency_braking_following/carla_split.py \
         --pi-host PI_IP --mode shadow --duration 600 --scenario none
 
-For the debug window:
-
+scp /home/joshua/Desktop/gokart/dashboard/The-Better-Dashboard-/tools/test_lidar_sensor.py user@pi-4-test:~/gokart-tools/
     cd /home/joshua/Desktop/gokart/dashboard/The-Better-Dashboard-
     .venv-ml/bin/python tools/experimental_emergency_braking_following/eb_view.py
 
 Shadow mode never changes the hero's steering, pedals or autopilot, including on exit. The viewer shows the
 Pi's recommended steering, throttle and brake, tracks, lane, planner state and locally measured debug-link age.
 It marks the link stale after one second without packets (`--stale-after` changes that).
+The dashboard's What The Kart Sees page also shows planner metrics and the estimated lane path,
+corridor and edges. Its LiDAR dots use the dashboard's own LiDAR feed, independent of the planner.
+The overlay disappears after one second without valid debug data; it is an estimate, not a safety guarantee.
 
 To let the Pi drive the **simulated** hero, stop any manual client from writing controls and change to
 `--mode simulated`. With no fresh valid command the desktop enables CARLA Traffic Manager autopilot; when a
@@ -196,7 +272,7 @@ scenario actors on exit.
 | Pi | 5600, 5606 | JPEG camera for lane, YOLO respectively |
 | Pi | 5603, 5604, 5607 | wheel odometry, local lane state, local boxes |
 | Pi | 5611, 5612 | lidar scan, ego state and geometry |
-| Desktop | 5613, 5608 | commands/fused tracks, viewer debug data |
+| Desktop | 5613, 5608, 5609 | commands/fused tracks, viewer debug data, dashboard planner data |
 | Desktop loopback | 5602 | forwarded fused dashboard objects |
 
 Allow the needed incoming UDP ports in each host's firewall. Lane/boxes/odometry remain local to the Pi; the

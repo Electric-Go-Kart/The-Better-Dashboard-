@@ -263,6 +263,15 @@ Notes and caveats:
 - The torch run assumes the plain FP32 TwinLiteNet. A Nano or QAT checkpoint needs its own model class.
 - CARLA's rendering is a poor stand-in for a real camera. Use it to catch plumbing errors (colour order, scaling, class mapping, mask orientation, INT8 vs FP32 drift), not to judge accuracy.
 
+## Physical STL-27L serial test
+
+On the Pi, stop any other program using the lidar port, then run
+`python3 test_lidar_sensor.py /dev/ttyUSB0` (replace the device with the actual
+serial port). The standalone Linux test uses the dashboard reader's 921600 baud,
+8N1 settings and reports valid packets, CRC errors and nonzero distance returns
+for 10 seconds. Use `--seconds 20` to change the duration. A passing test
+confirms serial data and nonzero distances, not calibration or safety behavior.
+
 ## Lidar harness (real STL-27L parser + lidar pipeline on CARLA scans)
 
 [lidar_harness.py](./lidar_harness.py) drives the production lidar code from the CARLA bridge and shows what it detects.

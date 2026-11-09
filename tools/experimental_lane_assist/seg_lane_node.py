@@ -333,6 +333,18 @@ class LaneEstimator:
         return out
 
 
+def encode_debug_image(img, da, ll):
+    colored = img.copy()
+    colored[da == 1] = (0, 200, 0)
+    colored[ll == 1] = (0, 0, 255)
+    overlay = cv2.addWeighted(colored, 0.4, img, 0.6, 0)
+    overlay = cv2.resize(overlay, (480, max(1, round(480 * img.shape[0] / img.shape[1]))))
+    ok, jpeg = cv2.imencode(".jpg", overlay, [cv2.IMWRITE_JPEG_QUALITY, 55])
+    if not ok or jpeg.size > 60000:
+        raise ValueError("debug camera JPEG encoding failed or exceeded UDP size limit")
+    return b"I" + jpeg.tobytes()
+
+
 def render(img, da, ll, est, res, fps, ms):
     g = est.g
     out = img.copy()
@@ -710,7 +722,9 @@ def main():
         sys.exit(selftest(a))
 
     import ml_camera_harness as ml
+    from debug_stream import DebugPublisher
     seg = ml.SegTorch(a) if a.backend == "torch" else ml.SegNcnn(a)
+    debug = DebugPublisher(5620)
     ground = Ground(a.cam_width, a.cam_height, a.cam_fov, a.cam_x, a.cam_height_m, a.cam_pitch)
     est = LaneEstimator(ground, a)
 
@@ -743,6 +757,11 @@ def main():
         t = time.perf_counter()
         da, ll = seg.infer(img)
         ms = (time.perf_counter() - t) * 1000
+        if debug.ready():
+            try:
+                debug.send(encode_debug_image(img, da, ll))
+            except ValueError as exc:
+                print(exc, file=sys.stderr, flush=True)
         ms_avg = ms if n == 0 else 0.9 * ms_avg + 0.1 * ms
         now = time.time()
         res = est.update(da, ll, now, odom.take() if odom else None)
@@ -779,6 +798,7 @@ def main():
         if a.max_frames and n >= a.max_frames:
             break
     source.close()
+    debug.close()
 
 
 if __name__ == "__main__":

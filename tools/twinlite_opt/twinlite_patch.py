@@ -53,8 +53,7 @@ def caam_forward(self, x):
 
     local_feats = torch.matmul(pixel_confidence.transpose(2, 3), x) * bin_confidence
     local_feats = self.gcn(local_feats)
-    global_feats = self.fuse(local_feats)
-    global_feats = self.relu(global_feats).repeat(1, x.shape[1], 1, 1)
+    global_feats = self.relu(self.fuse(local_feats)).repeat(1, x.shape[1], 1, 1)
 
     query = self.proj_query(x)
     key = self.proj_key(local_feats)

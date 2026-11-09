@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import "./dashboard"
+import "./dashboard/Theme.js" as Theme
 
 Item {
     id: root
@@ -44,6 +45,50 @@ Item {
                 root.transientVisible = true
                 transientMessageTimer.restart()
             }
+        }
+    }
+
+    Button {
+        id: kartSeesButton
+        objectName: "openKartSees"
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        width: 68
+        height: 54
+        text: "KART\nVIEW"
+        onClicked: kartSeesDrawer.open()
+
+        background: Rectangle {
+            radius: 8
+            color: kartSeesButton.down ? Theme.csuGreenBright : Theme.csuGreen
+            border.width: 2
+            border.color: Theme.csuGold
+        }
+        contentItem: Text {
+            text: kartSeesButton.text
+            color: Theme.textPrimary
+            font.pixelSize: 13
+            font.bold: true
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    Drawer {
+        id: kartSeesDrawer
+        objectName: "kartSeesDrawer"
+        edge: Qt.RightEdge
+        width: Math.min(root.width, 640)
+        height: root.height
+        padding: 0
+        modal: false
+        dim: false
+        closePolicy: Popup.CloseOnEscape
+
+        WhatTheKartSeesPage {
+            anchors.fill: parent
+            inDrawer: true
+            onCloseRequested: kartSeesDrawer.close()
         }
     }
 

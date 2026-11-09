@@ -23,20 +23,22 @@ class PiPlannerIntegrationTest(unittest.TestCase):
             validate_ego({"session": "x", "seq": 0, "speed": "1"})
 
     def test_udp_planning_debug_and_dropout(self):
-        sockets = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(6)]
+        sockets = [socket.socket(socket.AF_INET, socket.SOCK_DGRAM) for _ in range(7)]
         for sock in sockets:
             sock.bind(("127.0.0.1", 0))
         ports = [sock.getsockname()[1] for sock in sockets]
         for sock in sockets[:4]:
             sock.close()
-        command_sock, debug_sock = sockets[4:]
+        command_sock, debug_sock, dashboard_sock = sockets[4:]
         command_sock.settimeout(0.1)
         debug_sock.settimeout(1)
+        dashboard_sock.settimeout(1)
         script = Path(__file__).with_name("pi_planner.py")
         process = subprocess.Popen([sys.executable, str(script), "--desktop-host", "127.0.0.1",
                                     "--ego-port", str(ports[0]), "--lidar-port", str(ports[1]),
                                     "--lane-port", str(ports[2]), "--boxes-port", str(ports[3]),
-                                    "--command-port", str(ports[4]), "--debug-port", str(ports[5])],
+                                    "--command-port", str(ports[4]), "--debug-port", str(ports[5]),
+                                    "--dashboard-debug-port", str(ports[6])],
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         sender = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         ego = {"session": "test", "seq": 0, "mode": "shadow", "speed": 1.0, "yaw_rate": 0.0,
@@ -66,6 +68,10 @@ class PiPlannerIntegrationTest(unittest.TestCase):
             debug = json.loads(debug_sock.recv(65535))
             self.assertEqual(debug["mode"], "shadow")
             self.assertIn("steer", debug)
+            dashboard = json.loads(dashboard_sock.recv(65535))
+            self.assertEqual(dashboard["mode"], "shadow")
+            self.assertEqual(dashboard["lane"], lane)
+            self.assertTrue(dashboard["pts"])
             time.sleep(0.7)
             command_sock.setblocking(False)
             while True:
@@ -82,6 +88,7 @@ class PiPlannerIntegrationTest(unittest.TestCase):
             sender.close()
             command_sock.close()
             debug_sock.close()
+            dashboard_sock.close()
 
 
 if __name__ == "__main__":

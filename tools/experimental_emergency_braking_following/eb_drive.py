@@ -198,6 +198,7 @@ def main():
     ap.add_argument("--keep-lights", action="store_true")
     ap.add_argument("--pi-host", default="127.0.0.1", help="where the lane / vision nodes run (the Pi's IP); camera and odometry are sent there")
     ap.add_argument("--debug-port", type=int, default=5608, help="UDP port for eb_view.py (0 = off)")
+    ap.add_argument("--dashboard-debug-port", type=int, default=5609, help="dashboard planner feed (0 = off)")
     a = ap.parse_args()
 
     out = Path(a.out)
@@ -257,7 +258,7 @@ def main():
     col = world.spawn_actor(world.get_blueprint_library().find("sensor.other.collision"), carla.Transform(), attach_to=hero)
     col.listen(lambda e: collisions.append((time.time(), e.other_actor.type_id)))
 
-    dbg_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.debug_port else None
+    dbg_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.debug_port or a.dashboard_debug_port else None
     odom = OdomStreamer(a.pi_host, a.odom_port, a.wheel_radius, 0.02) if a.odom_port else None
     lane_rx = LaneState(a.state_port)
     boxes_rx = LaneState(a.boxes_port)
@@ -357,7 +358,11 @@ def main():
             n_col = len(collisions)
 
             if dbg_sock:
-                dbg_sock.sendto(debug_msg(a, p, now, speed, d, nudge_f, lane, win, odo, trk, boxes_rx, box_seen), ("127.0.0.1", a.debug_port))
+                packet = debug_msg(a, p, now, speed, d, nudge_f, lane, win, odo, trk, boxes_rx, box_seen)
+                if a.debug_port:
+                    dbg_sock.sendto(packet, ("127.0.0.1", a.debug_port))
+                if a.dashboard_debug_port and a.dashboard_debug_port != a.debug_port:
+                    dbg_sock.sendto(packet, ("127.0.0.1", a.dashboard_debug_port))
 
             t = now - t0
             lane_ok = int(ok)

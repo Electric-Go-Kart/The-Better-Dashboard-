@@ -78,6 +78,7 @@ def main():
     ap.add_argument("--boxes-port", type=int, default=5607)
     ap.add_argument("--command-port", type=int, default=5613)
     ap.add_argument("--debug-port", type=int, default=5608)
+    ap.add_argument("--dashboard-debug-port", type=int, default=5609, help="dashboard planner feed (0 = off)")
     ap.add_argument("--hz", type=float, default=20)
     ap.add_argument("--input-timeout", type=float, default=0.5)
     args = ap.parse_args()
@@ -210,7 +211,11 @@ def main():
                      "steer": steer, "throttle": throttle, "brake": brake,
                      "mode": ego.get("mode", "unknown"), "control": ego.get("control", "unknown"),
                      "seq": command_seq}
-            out.sendto(json.dumps(debug, allow_nan=False).encode(), (args.desktop_host, args.debug_port))
+            debug_packet = json.dumps(debug, allow_nan=False).encode()
+            if args.debug_port:
+                out.sendto(debug_packet, (args.desktop_host, args.debug_port))
+            if args.dashboard_debug_port and args.dashboard_debug_port != args.debug_port:
+                out.sendto(debug_packet, (args.desktop_host, args.dashboard_debug_port))
             time.sleep(max(0, 1 / args.hz - (time.monotonic() - tick)))
     finally:
         for sock in (ego_sock, lidar_sock, lane_sock, boxes_sock, out):
