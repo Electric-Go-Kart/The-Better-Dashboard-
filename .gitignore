@@ -91,13 +91,23 @@ venv/
 .mypy_cache/
 .ruff_cache/
 
-# ML models and harness output (large, kept outside git)
+# ML models and harness output (kept outside git except optimization folders)
 *.pth
 *.pt
 *.onnx
 *.param
 *.bin
 /models/
+!/tools/twinlite_opt/**/*.pth
+!/tools/twinlite_opt/**/*.pt
+!/tools/twinlite_opt/**/*.onnx
+!/tools/twinlite_opt/**/*.param
+!/tools/twinlite_opt/**/*.bin
+!/tools/yolo_opt/**/*.pth
+!/tools/yolo_opt/**/*.pt
+!/tools/yolo_opt/**/*.onnx
+!/tools/yolo_opt/**/*.param
+!/tools/yolo_opt/**/*.bin
 
 # Experimental lane assist run output (frames, CSVs, summaries) and bytecode
 /tools/experimental_lane_assist/runs/
