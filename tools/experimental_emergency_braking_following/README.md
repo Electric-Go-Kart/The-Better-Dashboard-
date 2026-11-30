@@ -218,7 +218,9 @@ autopilot is not a safety guarantee, and has not been validated as a safe fallba
 
 1. Connect the Pi and desktop over a trusted wired LAN; find their actual addresses. UDP has no authentication
    or encryption: do not expose these ports to an untrusted network.
-2. Copy the updated `tools` tree to the Pi. For example, from the project root (without replacing Pi model files):
+2. Copy the updated `tools` tree to the Pi. This includes the root-level `stl27l_decoder.py` shared by
+   `fusion-ml.py` and `pi_sensor_bridge.py`; do not copy only either script. For example, from the project root
+   (without replacing Pi model files):
 
        rsync -av --exclude='.venv*' --exclude='__pycache__/' --exclude='twinlite_ncnn/out/' \
            tools/ user@pi-4-test:~/gokart-tools/

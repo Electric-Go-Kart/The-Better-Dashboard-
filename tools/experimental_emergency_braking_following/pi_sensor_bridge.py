@@ -25,7 +25,49 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from test_lidar_sensor import HEADER, PACKET_SIZE, crc8  # noqa: E402
+from stl27l_decoder import STL27LPacketDecoder  # noqa: E402
+
+
+class BridgeLidarDecoder:
+    """Convert STL-27L packets into the bridge's little-endian centimeter scans."""
+
+    def __init__(self, args):
+        self.args = args
+        self.packets = STL27LPacketDecoder()
+        self.scan = []
+        self.last_deg = -1.0
+
+    def feed(self, data):
+        scans = []
+        for packet in self.packets.feed(data):
+            start_deg = packet.start_angle / 100.0
+            if self.last_deg > 300.0 and start_deg < 60.0:
+                if self.scan:
+                    scans.append(np.array(self.scan, dtype="<i2").tobytes())
+                self.scan = []
+            self.last_deg = start_deg
+
+            step = ((packet.end_angle + 36000 - packet.start_angle) % 36000) / 11 / 100.0
+            for i, distance_mm in enumerate(packet.distances_mm):
+                distance = distance_mm / 1000.0
+                if not self.args.min_m <= distance <= self.args.max_m:
+                    continue
+                degree = (start_deg + i * step) % 360.0
+                if any((low <= degree <= high) if low <= high else (degree >= low or degree <= high)
+                       for low, high in self.args.mask):
+                    continue
+                if self.args.mirrored:
+                    degree = -degree
+                radians = np.radians(degree + self.args.lidar_yaw)
+                self.scan.append((int(distance * np.cos(radians) * 100),
+                                  int(distance * np.sin(radians) * 100)))
+        return scans
+
+
+def send_lidar_scan(sock, args, packet):
+    sock.sendto(packet, (args.planner_host, args.lidar_port))
+    if args.dashboard_host:
+        sock.sendto(packet, (args.dashboard_host, args.dashboard_lidar_port))
 
 
 def lidar_thread(args, sock, stop):
@@ -37,40 +79,12 @@ def lidar_thread(args, sock, stop):
         settings[2] |= termios.CLOCAL | termios.CREAD
         settings[4] = settings[5] = termios.B921600
         termios.tcsetattr(fd, termios.TCSANOW, settings)
-        buf, scan, last_deg = bytearray(), [], -1.0
+        decoder = BridgeLidarDecoder(args)
         while not stop.is_set():
             if not select.select([fd], [], [], 0.2)[0]:
                 continue
-            buf.extend(os.read(fd, 4096))
-            while len(buf) >= PACKET_SIZE:
-                if buf[:2] != HEADER or crc8(buf[:46]) != buf[46]:
-                    del buf[0]
-                    continue
-                p = bytes(buf[:PACKET_SIZE])
-                del buf[:PACKET_SIZE]
-                start = int.from_bytes(p[4:6], "little")
-                end = int.from_bytes(p[42:44], "little")
-                step = ((end + 36000 - start) % 36000) / 11 / 100.0
-                start_deg = start / 100.0
-                if last_deg > 300.0 and start_deg < 60.0:
-                    if scan:
-                        packet = np.array(scan, dtype="<i2").tobytes()
-                        sock.sendto(packet, (args.planner_host, args.lidar_port))
-                        if args.dashboard_host:
-                            sock.sendto(packet, (args.dashboard_host, args.dashboard_lidar_port))
-                    scan = []
-                last_deg = start_deg
-                for i in range(12):
-                    r = int.from_bytes(p[6 + 3 * i:8 + 3 * i], "little") / 1000.0
-                    if not args.min_m <= r <= args.max_m:
-                        continue
-                    deg = (start_deg + i * step) % 360.0
-                    if any((lo <= deg <= hi) if lo <= hi else (deg >= lo or deg <= hi) for lo, hi in args.mask):
-                        continue
-                    if args.mirrored:
-                        deg = -deg
-                    rad = np.radians(deg + args.lidar_yaw)
-                    scan.append((int(r * np.cos(rad) * 100), int(r * np.sin(rad) * 100)))
+            for packet in decoder.feed(os.read(fd, 4096)):
+                send_lidar_scan(sock, args, packet)
     finally:
         termios.tcsetattr(fd, termios.TCSANOW, original)
         os.close(fd)

@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 import ml_camera_harness as ml
-from lidar_harness import crc8
+from stl27l_decoder import STL27LPacketDecoder, crc8
 from experimental_lane_assist import seg_lane_node as lane_node
 from experimental_emergency_braking_following.eb_core import (
     Odometry, Params, Planner, PointWindow, Tracker, apply_boxes, cluster,
@@ -25,26 +25,30 @@ class LidarDecoder:
     """Decode complete STL-27L revolutions, keeping the forward 180 degrees."""
 
     def __init__(self):
-        self.buffer = bytearray()
+        self.decoder = STL27LPacketDecoder()
         self.points = []
         self.last_angle = None
-        self.bad_crc = 0
+
+    @property
+    def buffer(self):
+        return self.decoder.buffer
+
+    @buffer.setter
+    def buffer(self, value):
+        self.decoder.buffer = value
+
+    @property
+    def bad_crc(self):
+        return self.decoder.bad_crc
+
+    @bad_crc.setter
+    def bad_crc(self, value):
+        self.decoder.bad_crc = value
 
     def feed(self, data):
-        self.buffer.extend(data)
         scans = []
-        while len(self.buffer) >= 47:
-            if self.buffer[:2] != b"\x54\x2c":
-                del self.buffer[0]
-                continue
-            packet = self.buffer[:47]
-            if crc8(packet[:46]) != packet[46]:
-                self.bad_crc += 1
-                del self.buffer[0]
-                continue
-            del self.buffer[:47]
-            start = struct.unpack_from("<H", packet, 4)[0]
-            end = struct.unpack_from("<H", packet, 42)[0]
+        for packet in self.decoder.feed(data):
+            start, end = packet.start_angle, packet.end_angle
             if start >= 36000 or end >= 36000:
                 continue
             if self.last_angle is not None and self.last_angle > 30000 and start < 6000:
@@ -53,7 +57,7 @@ class LidarDecoder:
             self.last_angle = start
             span = (end - start) % 36000
             for i in range(12):
-                distance = struct.unpack_from("<H", packet, 6 + 3 * i)[0] / 1000
+                distance = packet.distances_mm[i] / 1000
                 angle = ((start + i * span / 11) % 36000) / 100
                 if 0.05 <= distance <= 25 and (angle <= 90 or angle >= 270):
                     theta = math.radians(angle)
