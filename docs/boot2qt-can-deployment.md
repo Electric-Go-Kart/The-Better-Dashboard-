@@ -12,6 +12,7 @@ Set these environment variables before launching the app:
 - `DASH_RIGHT_CONTROLLER_ID` (default: `2`)
 - `DASH_PARK_BRAKE_CURRENT_A` (default: `12.0`)
 - `DASH_SENSOR_BIND_ADDRESS` (default: `127.0.0.1`; set to `0.0.0.0` to bind all IPv4 interfaces, or a specific numeric address)
+- `DASH_CAMERA_BIND`, `DASH_LIDAR_BIND`, `DASH_DETECTION_BIND` (optional per-feed overrides of `DASH_SENSOR_BIND_ADDRESS`)
 
 Example:
 
@@ -39,9 +40,9 @@ these ports. Binding to `0.0.0.0` exposes the listeners on every IPv4
 interface, so use it only on a trusted network and restrict access with the
 network/firewall if other interfaces are connected.
 
-`DASH_SENSOR_BIND_ADDRESS` accepts a numeric IP address, not a hostname. mDNS
-is used by the sender to resolve `dashboard.local`; it does not change the
-address on which the dashboard listens.
+The bind address variables accept numeric IP addresses, not hostnames. mDNS is
+used by the sender to resolve `dashboard.local`; it does not change the address
+on which the dashboard listens.
 
 ## Boot2Qt image prerequisites
 

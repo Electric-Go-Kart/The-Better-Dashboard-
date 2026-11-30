@@ -74,6 +74,10 @@ class LauncherTest(unittest.TestCase):
         for option, port in (("--ego-port", "30006"), ("--lidar-port", "30005"),
                              ("--lane-port", "30003"), ("--boxes-port", "30004")):
             self.assertEqual(bench["planner"][bench["planner"].index(option) + 1], port)
+        self.assertEqual(bench["sensor bridge"][bench["sensor bridge"].index("--dashboard-host") + 1],
+                         "192.0.2.1")
+        self.assertEqual(bench["planner"][bench["planner"].index("--dashboard-detection-port") + 1], "5602")
+        self.assertEqual(simulation["planner"][simulation["planner"].index("--dashboard-detection-port") + 1], "0")
 
     def test_stop_processes_terminates_running_children(self):
         process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])

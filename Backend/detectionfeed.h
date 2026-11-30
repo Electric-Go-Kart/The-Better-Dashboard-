@@ -16,7 +16,7 @@ class DetectionFeed : public QObject
 public:
     DetectionFeed(DetectionModel *model, QObject *parent = nullptr);
 
-    bool listen(quint16 port, const QHostAddress &address);
+    bool listen(quint16 port, const QHostAddress &address = QHostAddress::LocalHost);
 
 private:
     void readPending();

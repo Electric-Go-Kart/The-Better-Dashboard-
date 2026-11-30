@@ -3,6 +3,7 @@
 
     lidar  /dev/ttyUSB0 (921600 8N1)  -> UDP 5611, int16 LE (x forward, y right) pairs in cm, one revolution each
     camera OpenCV index               -> UDP 5600 (TwinLiteNet) and 5606 (YOLO), one JPEG per datagram
+    optional dashboard host           -> UDP 5600 (JPEG) and 5601 (lidar points)
     ego    constant --speed, no yaw   -> UDP 5612 JSON (replace with wheel speed once CAN is integrated)
 
 Bench use only: it has no actuator output and the speed is whatever --speed says, not measured.
@@ -53,7 +54,10 @@ def lidar_thread(args, sock, stop):
                 start_deg = start / 100.0
                 if last_deg > 300.0 and start_deg < 60.0:
                     if scan:
-                        sock.sendto(np.array(scan, dtype="<i2").tobytes(), (args.planner_host, args.lidar_port))
+                        packet = np.array(scan, dtype="<i2").tobytes()
+                        sock.sendto(packet, (args.planner_host, args.lidar_port))
+                        if args.dashboard_host:
+                            sock.sendto(packet, (args.dashboard_host, args.dashboard_lidar_port))
                     scan = []
                 last_deg = start_deg
                 for i in range(12):
@@ -82,6 +86,9 @@ def main():
     ap.add_argument("--lidar", default="/dev/ttyUSB0")
     ap.add_argument("--camera", type=int, default=0, help="OpenCV camera index")
     ap.add_argument("--planner-host", default="127.0.0.1", help="host running the planner and ML nodes")
+    ap.add_argument("--dashboard-host", help="optional dashboard host for raw camera and lidar feeds")
+    ap.add_argument("--dashboard-camera-port", type=int, default=5600)
+    ap.add_argument("--dashboard-lidar-port", type=int, default=5601)
     ap.add_argument("--lidar-port", type=int, default=5611)
     ap.add_argument("--lane-cam-port", type=int, default=5600)
     ap.add_argument("--yolo-cam-port", type=int, default=5606)
@@ -134,6 +141,8 @@ def main():
             jpeg = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, args.jpeg_quality])[1].tobytes()
             for port in (args.lane_cam_port, args.yolo_cam_port):
                 sock.sendto(jpeg, (args.planner_host, port))
+            if args.dashboard_host:
+                sock.sendto(jpeg, (args.dashboard_host, args.dashboard_camera_port))
             seq += 1
             ego = {"session": session, "seq": seq, "mode": "bench", "control": "none", "speed": args.speed,
                    "yaw_rate": 0.0, "wheelbase": args.wheelbase, "max_steer": np.radians(args.max_steer_deg),

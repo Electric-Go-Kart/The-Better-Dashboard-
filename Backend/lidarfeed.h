@@ -20,7 +20,7 @@ class LidarFeed : public QObject
 public:
     explicit LidarFeed(QObject *parent = nullptr);
 
-    bool listen(quint16 port, const QHostAddress &address);
+    bool listen(quint16 port, const QHostAddress &address = QHostAddress::LocalHost);
     void setScan(const QList<QPointF> &scan);
     QList<QPointF> points() const { return m_points; }
     bool streaming() const { return m_streaming; }

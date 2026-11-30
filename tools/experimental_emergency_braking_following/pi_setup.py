@@ -151,11 +151,13 @@ def commands(args, ports):
             "--yolo-param", args.yolo_param, "--yolo-bin", args.yolo_bin, "--yolo-out", args.yolo_out]
     planner = [python, "-u", str(HERE / "pi_planner.py"), "--desktop-host", args.dashboard_host,
                "--ego-port", str(ports["ego"]), "--lidar-port", str(ports["lidar"]),
-               "--lane-port", str(ports["lane"]), "--boxes-port", str(ports["yolo"])]
+               "--lane-port", str(ports["lane"]), "--boxes-port", str(ports["yolo"]),
+               "--dashboard-detection-port", "5602" if args.mode == "bench" else "0"]
     result = [("lane", lane), ("yolo", yolo), ("planner", planner)]
     if args.mode == "bench":
         sensor = [python, "-u", str(HERE / "pi_sensor_bridge.py"), "--camera", str(args.camera),
-                  "--lidar", args.lidar, "--speed", str(args.speed)]
+                  "--lidar", args.lidar, "--speed", str(args.speed),
+                  "--dashboard-host", args.dashboard_host]
         result.append(("sensor bridge", sensor + args.sensor_arg))
     return result
 

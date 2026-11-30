@@ -105,10 +105,15 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("uiSweepTestEnabled", uiSweepTestEnabled);
 
     CameraFeed cameraFeed;
+    QHostAddress cameraBindAddress;
+    if (!cameraBindAddress.setAddress(qEnvironmentVariable("DASH_CAMERA_BIND", sensorBindAddressText))) {
+        qCritical() << "Invalid DASH_CAMERA_BIND address";
+        return 1;
+    }
     cameraFeed.listen(qEnvironmentVariableIntValue("DASH_CAMERA_PORT") > 0
                           ? quint16(qEnvironmentVariableIntValue("DASH_CAMERA_PORT"))
                           : quint16(5600),
-                      sensorBindAddress);
+                      cameraBindAddress);
     engine.addImageProvider("kartcam", new CameraImageProvider(cameraFeed.store()));
     engine.rootContext()->setContextProperty("cameraFeed", &cameraFeed);
     MlDebugFeed mlDebugFeed;
@@ -116,10 +121,15 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("mlDebugFeed", &mlDebugFeed);
 
     LidarFeed lidarFeed;
+    QHostAddress lidarBindAddress;
+    if (!lidarBindAddress.setAddress(qEnvironmentVariable("DASH_LIDAR_BIND", sensorBindAddressText))) {
+        qCritical() << "Invalid DASH_LIDAR_BIND address";
+        return 1;
+    }
     lidarFeed.listen(qEnvironmentVariableIntValue("DASH_LIDAR_PORT") > 0
                          ? quint16(qEnvironmentVariableIntValue("DASH_LIDAR_PORT"))
                          : quint16(5601),
-                     sensorBindAddress);
+                     lidarBindAddress);
     engine.rootContext()->setContextProperty("lidarFeed", &lidarFeed);
 
     PlannerFeed plannerFeed;
@@ -143,10 +153,15 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("detectionModel", &detectionModel);
 
     DetectionFeed detectionFeed(&detectionModel);
+    QHostAddress detectionBindAddress;
+    if (!detectionBindAddress.setAddress(qEnvironmentVariable("DASH_DETECTION_BIND", sensorBindAddressText))) {
+        qCritical() << "Invalid DASH_DETECTION_BIND address";
+        return 1;
+    }
     detectionFeed.listen(qEnvironmentVariableIntValue("DASH_DETECTION_PORT") > 0
                              ? quint16(qEnvironmentVariableIntValue("DASH_DETECTION_PORT"))
                              : quint16(5602),
-                         sensorBindAddress);
+                         detectionBindAddress);
 
     //---------------------------------------------------
     // 4. Load QML

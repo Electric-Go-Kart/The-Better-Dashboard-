@@ -95,22 +95,49 @@ lidar braking is unaffected by the Pi, and `--no-vision` or killing the vision n
 This older `eb_drive.py --pi-host` path does **not** run the planner on the Pi. For the full experimental split,
 use the separate scripts below.
 
+### Raw Pi lidar scan viewer
+
+To inspect raw STL-27L returns in a scaled graphical viewer without CARLA or planner filtering, stop
+`pi_setup.py` first so it releases the serial device, then run this on the Pi from `~/gokart-tools`:
+
+    uv run python experimental_emergency_braking_following/pi_lidar_web_view.py
+
+Open the printed URL on a computer on the same trusted network, replacing `<PI_IP>` with the Pi's address.
+The polar plot shows 0° forward and positive angles to the right; the adjacent chart shows raw return counts
+per 10° sector for the latest full rotation. The plot-radius control only zooms and does not change those
+counts. The display reports valid packets, nonzero returns, nearest distance and CRC errors. This viewer does
+not apply the planner's kart-body mask, range limits or point-window filtering. The HTTP viewer is unauthenticated;
+use only on a trusted network. Press Ctrl-C on the Pi to stop.
+
 ## Pi bench test with the real lidar and camera (no CARLA)
 
 ### One-command Pi launcher
 
-After preparing the Pi ML environment and model files as described below, start the sensor bridge, lane and
-YOLO models, and planner in one terminal on the model Pi:
+From a fresh Raspberry Pi OS installation, install `uv` once if it is not already available:
+
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+
+After copying `tools/` to `~/gokart-tools` and copying the model files as described below, create/sync the
+environment once (and repeat `uv sync` after updating the project or changing SD cards):
 
     cd ~/gokart-tools
-    ~/ml-env/bin/python experimental_emergency_braking_following/pi_setup.py bench \
-        --dashboard-host DASHBOARD_IP \
-        --seg-param twinlite_ncnn/out/nano_fp16.param --seg-bin twinlite_ncnn/out/nano_fp16.bin \
-        --yolo-repo YOLO_REPO \
-        --yolo-param YOLO_REPO/sample/ncnn/model/yolo-fastestv2-opt.param \
-        --yolo-bin YOLO_REPO/sample/ncnn/model/yolo-fastestv2-opt.bin
+    uv sync
 
-For the full CARLA split, use the same command with `simulation` instead of `bench`, and start the dashboard,
+This project declares the Pi runtime dependencies in `pyproject.toml` and pins their resolved versions in
+`uv.lock`. `uv run` uses that environment automatically. The launcher starts its child processes with the same
+Python interpreter.
+
+Start the sensor bridge, lane and YOLO models, and planner in one terminal on the model Pi:
+
+    uv run python experimental_emergency_braking_following/pi_setup.py bench \
+        --dashboard-host DASHBOARD_IP \
+        --seg-param twinlite_opt/out/nano_384x640.ncnn.param \
+        --seg-bin twinlite_opt/out/nano_384x640.ncnn.bin \
+        --yolo-repo yolo_opt \
+        --yolo-param yolo_opt/yolo-fastestv2-opt.param \
+        --yolo-bin yolo_opt/yolo-fastestv2-opt.bin
+
+For the full CARLA split, use `simulation` instead of `bench` in the command above, and start the dashboard,
 CARLA and desktop bridge separately as described below. The simulation launcher waits for CARLA to provide
 camera, lidar and wheel odometry; it does not start CARLA or change the simulated control mode.
 
@@ -134,18 +161,26 @@ For a direct cable with no DHCP server, for example, configure the model Pi as `
 dashboard Pi as `192.168.77.1/24` on their Ethernet interfaces, with no gateway required for this link.
 Make sure the subnet does not conflict with another network. Check each address with `ip addr`, then ping
 the other Pi; use `--dashboard-host 192.168.77.1` and enter `192.168.77.2` in ML Sensor Debug.
-The existing UDP protocols are unauthenticated and unencrypted; firewall the ports and do not expose them
-to an untrusted network. The dashboard's ML Sensor Debug window connects separately as described below.
-The bench bridge does not send the dashboard's separate raw camera and lidar feeds; those dashboard feeds
-still need their own producers.
+On the dashboard Pi, start the app with `DASH_CAMERA_BIND=0.0.0.0 DASH_LIDAR_BIND=0.0.0.0 DASH_DETECTION_BIND=0.0.0.0`
+so its camera, lidar, and detection listeners accept the model Pi's feeds on UDP 5600, 5601, and 5602.
+By default, those listeners remain loopback-only. The bench launcher forwards camera JPEGs and lidar scans,
+and the Pi planner forwards its fused object tracks as dashboard detections; local inference and planning
+continue running on the model Pi. In simulation mode, CARLA split retains its existing detection forwarding
+path. The existing UDP protocols are
+unauthenticated and unencrypted; firewall the ports to the trusted link and do not expose them to an
+untrusted network. The dashboard's ML Sensor Debug window connects separately as described below.
 
 ### Starting the processes separately
 
 `pi_sensor_bridge.py` replaces CARLA on the Pi: it reads the STL-27L on `/dev/ttyUSB0`, sends scans to UDP 5611,
-camera JPEGs to 5600 and 5606, and a constant-speed ego message to 5612. Copy `tools/` to the Pi, then run it in
+camera JPEGs to 5600 and 5606, and a constant-speed ego message to 5612. With `--dashboard-host`, it also
+sends the camera and lidar feeds to the dashboard on UDP 5600 and 5601. `pi_setup.py bench` also configures
+`pi_planner.py` to send its lidar-tracked and camera-classified objects to the dashboard on UDP 5602; the
+dashboard uses those tracks for the person/vehicle icons, not CARLA ground truth. Copy `tools/` to the Pi, then run it in
 a fourth terminal after the lane node, `eb_vision_node.py` and `pi_planner.py --desktop-host DESKTOP_IP`:
 
     python experimental_emergency_braking_following/pi_sensor_bridge.py --camera 0 --speed 0 \
+        --dashboard-host DASHBOARD_IP \
         --wheelbase 1.0 --max-steer-deg 25 --kart-width 1.1 --front-m 0.8 --rear-m 0.8
 
 The speed is a fixed argument, not measured, and the geometry defaults are guesses: measure the kart and set
@@ -183,15 +218,18 @@ autopilot is not a safety guarantee, and has not been validated as a safe fallba
 
 1. Connect the Pi and desktop over a trusted wired LAN; find their actual addresses. UDP has no authentication
    or encryption: do not expose these ports to an untrusted network.
-2. Keep the existing Pi ML environment (`~/ml-env`) with numpy, OpenCV and ncnn, and copy the updated `tools`
-   tree to the Pi. For example, from the project root (without replacing Pi model files):
+2. Copy the updated `tools` tree to the Pi. For example, from the project root (without replacing Pi model files):
 
        rsync -av --exclude='.venv*' --exclude='__pycache__/' --exclude='twinlite_ncnn/out/' \
            tools/ user@pi-4-test:~/gokart-tools/
 
    Ensure the Pi has the 640x384 Nano ncnn `.param` and `.bin`, the YOLO ncnn `.param` and `.bin`, and
-   YOLO `data/coco.data`. The example below uses the previously copied `nano_fp16` files; adjust paths to
-   your actual files. The YOLO output names for the supplied optimized model are `794,796`.
+   `yolo_opt/data/coco.data`. The commands above use `twinlite_opt/out/nano_384x640.ncnn.param` /
+   `.bin` and the files under `yolo_opt/`. The YOLO output names for the supplied optimized model are `794,796`.
+   If `coco.data` is currently at the top of `yolo_opt/`, put a copy in the expected config directory:
+
+       mkdir -p yolo_opt/data
+       cp yolo_opt/coco.data yolo_opt/data/coco.data
 3. Start CARLA and create **exactly one** vehicle with role name `hero`. The split attaches to it without
    repositioning or destroying it. For shadow mode, use a manual client that can attach to that existing hero.
    The standard CARLA `manual_control.py` may spawn its own hero and may not support attaching without changes.
@@ -210,25 +248,24 @@ autopilot is not a safety guarantee, and has not been validated as a safe fallba
 
 ### Start the Pi processes
 
-Use three terminals, activate `~/ml-env` in each, and replace `DESKTOP_IP` and `YOLO_REPO` with their actual
-values. `YOLO_REPO` is the Pi directory containing `data/coco.data` and
-`sample/ncnn/model/yolo-fastestv2-opt.param` / `.bin`.
+Use three terminals and replace `DESKTOP_IP` with its actual value. `uv run` uses the project's synchronized
+environment:
 
     cd ~/gokart-tools
-    python experimental_lane_assist/seg_lane_node.py --backend ncnn --no-display --latest-frame \
-        --seg-param twinlite_ncnn/out/nano_fp16.param --seg-bin twinlite_ncnn/out/nano_fp16.bin \
+    uv run python experimental_lane_assist/seg_lane_node.py --backend ncnn --no-display --latest-frame \
+        --seg-param twinlite_opt/out/nano_384x640.ncnn.param --seg-bin twinlite_opt/out/nano_384x640.ncnn.bin \
         --seg-width 640 --seg-height 384 --seg-letterbox \
         --cam-width 640 --cam-height 360 --cam-fov 70.4 --cam-x 0.8 --cam-height-m 1.5 \
         --state-udp 127.0.0.1:5604
 
     cd ~/gokart-tools
-    python experimental_emergency_braking_following/eb_vision_node.py --backend ncnn --latest-frame \
-        --yolo-repo YOLO_REPO \
-        --yolo-param YOLO_REPO/sample/ncnn/model/yolo-fastestv2-opt.param \
-        --yolo-bin YOLO_REPO/sample/ncnn/model/yolo-fastestv2-opt.bin --yolo-out 794,796
+    uv run python experimental_emergency_braking_following/eb_vision_node.py --backend ncnn --latest-frame \
+        --yolo-repo yolo_opt \
+        --yolo-param yolo_opt/yolo-fastestv2-opt.param \
+        --yolo-bin yolo_opt/yolo-fastestv2-opt.bin --yolo-out 794,796
 
     cd ~/gokart-tools
-    python experimental_emergency_braking_following/pi_planner.py --desktop-host DESKTOP_IP
+    uv run python experimental_emergency_braking_following/pi_planner.py --desktop-host DESKTOP_IP
 
 `--latest-frame` drains queued camera datagrams before inference; it reduces backlog but does not prove that
 the selected frame is current. The lane node's camera geometry must match the CARLA split's `--cam-*` values.

@@ -79,6 +79,8 @@ def main():
     ap.add_argument("--command-port", type=int, default=5613)
     ap.add_argument("--debug-port", type=int, default=5608)
     ap.add_argument("--dashboard-debug-port", type=int, default=5609, help="dashboard planner feed (0 = off)")
+    ap.add_argument("--dashboard-detection-port", type=int, default=0,
+                    help="send fused planner tracks as dashboard detections (0 = off)")
     ap.add_argument("--hz", type=float, default=20)
     ap.add_argument("--input-timeout", type=float, default=0.5)
     args = ap.parse_args()
@@ -197,6 +199,9 @@ def main():
                  "conf": min(1.0, max(tr["votes"].values(), default=0.0))}
                 for tr in tracks]
             out.sendto(json.dumps(command, allow_nan=False).encode(), (args.desktop_host, args.command_port))
+            if args.dashboard_detection_port:
+                detection_packet = json.dumps({"objects": command["objects"]}, allow_nan=False).encode()
+                out.sendto(detection_packet, (args.desktop_host, args.dashboard_detection_port))
             wedges = []
             if boxes and tick - boxes_at < 1 and boxes.get("w"):
                 width = boxes["w"]
