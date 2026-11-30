@@ -2,6 +2,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QProcessEnvironment>
+#include <QHostAddress>
+#include <QDebug>
 #include <QFont>
 
 #include "Backend/dashboardcontroller.h"
@@ -17,6 +19,14 @@ int main(int argc, char *argv[])
     qputenv("QT_IM_MODULE", QByteArray("qtvirtualkeyboard"));
 
     QGuiApplication app(argc, argv);
+    const QString sensorBindAddressText =
+        qEnvironmentVariable("DASH_SENSOR_BIND_ADDRESS", "127.0.0.1");
+    QHostAddress sensorBindAddress;
+    if (!sensorBindAddress.setAddress(sensorBindAddressText)) {
+        qCritical() << "Invalid DASH_SENSOR_BIND_ADDRESS:" << sensorBindAddressText;
+        return 1;
+    }
+
     QFont dashFont("Noto Sans");
     dashFont.setStyleHint(QFont::SansSerif);
     app.setFont(dashFont);
@@ -95,14 +105,16 @@ int main(int argc, char *argv[])
     CameraFeed cameraFeed;
     cameraFeed.listen(qEnvironmentVariableIntValue("DASH_CAMERA_PORT") > 0
                           ? quint16(qEnvironmentVariableIntValue("DASH_CAMERA_PORT"))
-                          : quint16(5600));
+                          : quint16(5600),
+                      sensorBindAddress);
     engine.addImageProvider("kartcam", new CameraImageProvider(cameraFeed.store()));
     engine.rootContext()->setContextProperty("cameraFeed", &cameraFeed);
 
     LidarFeed lidarFeed;
     lidarFeed.listen(qEnvironmentVariableIntValue("DASH_LIDAR_PORT") > 0
                          ? quint16(qEnvironmentVariableIntValue("DASH_LIDAR_PORT"))
-                         : quint16(5601));
+                         : quint16(5601),
+                     sensorBindAddress);
     engine.rootContext()->setContextProperty("lidarFeed", &lidarFeed);
 
     // DASH_LIDAR_SOURCE=serial reads a real STL-27L; the default is the CARLA UDP feed.
@@ -122,7 +134,8 @@ int main(int argc, char *argv[])
     DetectionFeed detectionFeed(&detectionModel);
     detectionFeed.listen(qEnvironmentVariableIntValue("DASH_DETECTION_PORT") > 0
                              ? quint16(qEnvironmentVariableIntValue("DASH_DETECTION_PORT"))
-                             : quint16(5602));
+                             : quint16(5602),
+                         sensorBindAddress);
 
     //---------------------------------------------------
     // 4. Load QML

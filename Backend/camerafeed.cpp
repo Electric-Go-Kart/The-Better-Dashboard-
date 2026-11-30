@@ -13,10 +13,11 @@ CameraFeed::CameraFeed(QObject *parent)
     connect(&m_socket, &QUdpSocket::readyRead, this, &CameraFeed::readPending);
 }
 
-bool CameraFeed::listen(quint16 port)
+bool CameraFeed::listen(quint16 port, const QHostAddress &address)
 {
-    if (!m_socket.bind(QHostAddress::LocalHost, port, QUdpSocket::ShareAddress)) {
-        qWarning() << "Camera feed: cannot bind UDP port" << port << m_socket.errorString();
+    if (!m_socket.bind(address, port, QUdpSocket::ShareAddress)) {
+        qWarning() << "Camera feed: cannot bind UDP address" << address.toString()
+                   << "port" << port << m_socket.errorString();
         return false;
     }
     return true;

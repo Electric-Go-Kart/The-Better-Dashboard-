@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QHostAddress>
 #include <QImage>
 #include <QMutex>
 #include <QObject>
@@ -40,7 +41,7 @@ class CameraFeed : public QObject
 public:
     explicit CameraFeed(QObject *parent = nullptr);
 
-    bool listen(quint16 port);
+    bool listen(quint16 port, const QHostAddress &address);
     std::shared_ptr<CameraFrameStore> store() const { return m_store; }
     int frameCount() const { return m_frameCount; }
     bool streaming() const { return m_streaming; }

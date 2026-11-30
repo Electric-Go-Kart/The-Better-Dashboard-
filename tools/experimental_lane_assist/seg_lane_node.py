@@ -628,7 +628,7 @@ class RosIO:
         self.rclpy.spin_once(self.node, timeout_sec=0)
 
 
-def main():
+def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=["torch", "ncnn"], default="torch")
     ap.add_argument("--device", default="cpu")
@@ -697,6 +697,11 @@ def main():
     s.add_argument("--seg-height", type=int, default=360)
     s.add_argument("--seg-letterbox", action="store_true", help="letterbox ncnn input and remove padding from masks")
     s.add_argument("--seg-threads", type=int, default=2)
+    return ap
+
+
+def main():
+    ap = build_parser()
     a = ap.parse_args()
     if a.camera is not None and (a.folder or a.ros_image):
         ap.error("--camera cannot be combined with --folder or --ros-image")

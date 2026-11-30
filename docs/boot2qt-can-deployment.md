@@ -11,6 +11,7 @@ Set these environment variables before launching the app:
 - `DASH_LEFT_CONTROLLER_ID` (default: `1`)
 - `DASH_RIGHT_CONTROLLER_ID` (default: `2`)
 - `DASH_PARK_BRAKE_CURRENT_A` (default: `12.0`)
+- `DASH_SENSOR_BIND_ADDRESS` (default: `127.0.0.1`; set to `0.0.0.0` to bind all IPv4 interfaces, or a specific numeric address)
 
 Example:
 
@@ -21,6 +22,26 @@ export DASH_LEFT_CONTROLLER_ID=1
 export DASH_RIGHT_CONTROLLER_ID=2
 export DASH_PARK_BRAKE_CURRENT_A=15
 ```
+
+### Receiving feeds from a sensor Pi
+
+The camera, LiDAR, and detection UDP feeds listen on localhost by default.
+For a sensor Pi connected over a trusted private Ethernet link, set
+`DASH_SENSOR_BIND_ADDRESS=0.0.0.0` in the dashboard app's run environment.
+The app listens on UDP ports `5600`, `5601`, and `5602` by default; the sensor
+sender must target the dashboard Pi's address or mDNS hostname on those ports.
+
+For example, if the dashboard Pi advertises `dashboard.local`, use
+`--cam-host dashboard.local` with `tools/carla_vesc_bridge.py`; that option is
+the destination for all three feeds. The sensor Pi must have an mDNS resolver
+such as Avahi configured. The dashboard's network must allow inbound UDP on
+these ports. Binding to `0.0.0.0` exposes the listeners on every IPv4
+interface, so use it only on a trusted network and restrict access with the
+network/firewall if other interfaces are connected.
+
+`DASH_SENSOR_BIND_ADDRESS` accepts a numeric IP address, not a hostname. mDNS
+is used by the sender to resolve `dashboard.local`; it does not change the
+address on which the dashboard listens.
 
 ## Boot2Qt image prerequisites
 

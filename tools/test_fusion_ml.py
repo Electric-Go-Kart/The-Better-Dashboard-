@@ -1,0 +1,146 @@
+import importlib.util
+import json
+import math
+import socket
+import struct
+import sys
+import tempfile
+import time
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+
+spec = importlib.util.spec_from_file_location("fusion_ml", Path(__file__).with_name("fusion-ml.py"))
+fusion = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fusion)
+
+
+def packet(start, end, distance=1000):
+    p = bytearray(b"\x54\x2c")
+    p.extend(struct.pack("<HH", 3600, start))
+    for _ in range(12):
+        p.extend(struct.pack("<HB", distance, 100))
+    p.extend(struct.pack("<HH", end, 0))
+    p.append(fusion.crc8(p))
+    return bytes(p)
+
+
+class FusionTests(unittest.TestCase):
+    def test_fragmented_lidar_packets_and_crc_resync(self):
+        decoder = fusion.LidarDecoder()
+        bad = bytearray(packet(0, 100))
+        bad[-1] ^= 1
+        data = bytes(bad) + packet(0, 100) + packet(9000, 9100) + packet(18000, 18100)
+        data += packet(35000, 35100) + packet(0, 100)
+        scans = []
+        for i in range(0, len(data), 13):
+            scans.extend(decoder.feed(data[i:i + 13]))
+        self.assertEqual(len(scans), 1)
+        self.assertEqual(decoder.bad_crc, 1)
+        self.assertTrue(np.all(scans[0][:, 0] >= -1e-6))
+        np.testing.assert_allclose(scans[0][0], [1, 0], atol=1e-5)
+        self.assertTrue(any(y < 0 for x, y in scans[0]))
+
+    def test_wheel_speed_conversion_and_staleness(self):
+        args = fusion.parser().parse_args([])
+        raw = round(60 * 7 * (30 / 9) / (2 * math.pi * 0.12065))
+        motion = fusion.wheel_motion({1: (1.0, raw), 2: (1.0, raw)}, 1.1, args)
+        self.assertAlmostEqual(motion[0], 1.0, places=2)
+        self.assertEqual(motion[1], 0)
+        self.assertIsNone(fusion.wheel_motion({1: (1.0, raw)}, 1.1, args))
+        self.assertIsNone(fusion.wheel_motion({1: (1.0, raw), 2: (1.0, raw)}, 1.6, args))
+        turning = fusion.wheel_motion({1: (1.0, raw), 2: (1.0, 0)}, 1.1, args)
+        self.assertGreater(turning[1], 0)
+
+    def test_boxes_and_defaults(self):
+        args = fusion.parser().parse_args([])
+        self.assertEqual((args.width, args.height, args.lidar_baud), (640, 360, 921600))
+        self.assertEqual(args.yolo_out, "794,796")
+        self.assertIsNone(args.dashboard_host)
+        boxes = fusion.make_boxes([(0.8, 0, 10, 20, 30, 40), (0.9, 79, 0, 0, 5, 5)], 640, 360)
+        self.assertEqual(boxes["boxes"], [{"cls": "person", "conf": 0.8, "u0": 10.0, "u1": 40.0,
+                                          "v0": 20.0, "v1": 60.0}])
+
+    def test_stationary_pipeline_writes_log_and_dashboard_packets(self):
+        class Camera:
+            def isOpened(self):
+                return True
+
+            def set(self, *args):
+                return True
+
+            def read(self):
+                time.sleep(0.01)
+                return True, np.zeros((360, 640, 3), dtype=np.uint8)
+
+            def release(self):
+                pass
+
+        class Serial:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def read(self, size):
+                time.sleep(0.01)
+                return packet(0, 100) + packet(35000, 35100) + packet(0, 100)
+
+            def close(self):
+                pass
+
+        class Seg:
+            def __init__(self, args):
+                pass
+
+            def infer(self, frame):
+                time.sleep(0.05)
+                return np.zeros((360, 640), dtype=np.uint8), np.zeros((360, 640), dtype=np.uint8)
+
+        class Yolo:
+            def __init__(self, args):
+                pass
+
+            def infer(self, frame):
+                return [(0.8, 0, 300, 100, 40, 100)]
+
+        class Estimator:
+            def __init__(self, ground, args):
+                self.width = 3.0
+
+            def update(self, da, ll, now, pose=None):
+                return {"valid": True, "offset": 0.0, "heading": 0.0, "curv": 0.0, "conf": 1.0}
+
+        with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as lidar_sock, \
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as objects_sock:
+            lidar_sock.bind(("127.0.0.1", 0))
+            objects_sock.bind(("127.0.0.1", 0))
+            lidar_sock.settimeout(1)
+            objects_sock.settimeout(1)
+            argv = ["fusion-ml.py", "--max-frames", "5", "--run-dir", directory,
+                    "--dashboard-host", "127.0.0.1", "--lidar-port", str(lidar_sock.getsockname()[1]),
+                    "--detection-port", str(objects_sock.getsockname()[1])]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict(sys.modules, {"serial": types.SimpleNamespace(Serial=Serial)}), \
+                    mock.patch.object(fusion.cv2, "VideoCapture", return_value=Camera()), \
+                    mock.patch.object(fusion.ml, "SegNcnn", Seg), \
+                    mock.patch.object(fusion.ml, "YoloNcnn", Yolo), \
+                    mock.patch.object(fusion.lane_node, "LaneEstimator", Estimator):
+                fusion.main()
+            logs = list(Path(directory).glob("*/fusion.jsonl"))
+            self.assertEqual(len(logs), 1)
+            records = [json.loads(line) for line in logs[0].read_text().splitlines()]
+            self.assertEqual(len(records), 5)
+            self.assertEqual(records[0]["motion"]["source"], "stationary-assumed")
+            self.assertTrue(records[0]["lane"]["valid"])
+            self.assertEqual(records[0]["boxes"]["boxes"][0]["cls"], "person")
+            self.assertTrue(any(obj["class"] == "person" and obj["src"] == "fused"
+                                for record in records for obj in record["objects"]))
+            self.assertEqual(len(lidar_sock.recv(65535)) % 4, 0)
+            self.assertIn("objects", json.loads(objects_sock.recv(65535)))
+
+
+if __name__ == "__main__":
+    unittest.main()

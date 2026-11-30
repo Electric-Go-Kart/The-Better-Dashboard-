@@ -2,7 +2,7 @@
 """Desktop test harness: feed camera frames to YOLO-FastestV2 and TwinLiteNet.
 
 Standalone. Does not touch the dashboard. Frames come from the CARLA bridge's UDP JPEG
-stream (default) or from a folder of images. Timings are desktop-relative only, measure
+stream (default) or from a folder of images or the camera (check --camera). Timings are desktop-relative only, measure
 real speed on the Pi 5.
 
 Backends:

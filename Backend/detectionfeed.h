@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHostAddress>
 #include <QObject>
 #include <QUdpSocket>
 
@@ -15,7 +16,7 @@ class DetectionFeed : public QObject
 public:
     DetectionFeed(DetectionModel *model, QObject *parent = nullptr);
 
-    bool listen(quint16 port);
+    bool listen(quint16 port, const QHostAddress &address);
 
 private:
     void readPending();

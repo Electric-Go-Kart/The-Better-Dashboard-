@@ -14,10 +14,11 @@ LidarFeed::LidarFeed(QObject *parent)
     connect(&m_socket, &QUdpSocket::readyRead, this, &LidarFeed::readPending);
 }
 
-bool LidarFeed::listen(quint16 port)
+bool LidarFeed::listen(quint16 port, const QHostAddress &address)
 {
-    if (!m_socket.bind(QHostAddress::LocalHost, port, QUdpSocket::ShareAddress)) {
-        qWarning() << "Lidar feed: cannot bind UDP port" << port << m_socket.errorString();
+    if (!m_socket.bind(address, port, QUdpSocket::ShareAddress)) {
+        qWarning() << "Lidar feed: cannot bind UDP address" << address.toString()
+                   << "port" << port << m_socket.errorString();
         return false;
     }
     return true;

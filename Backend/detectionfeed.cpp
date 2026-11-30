@@ -16,10 +16,11 @@ DetectionFeed::DetectionFeed(DetectionModel *model, QObject *parent)
     connect(&m_socket, &QUdpSocket::readyRead, this, &DetectionFeed::readPending);
 }
 
-bool DetectionFeed::listen(quint16 port)
+bool DetectionFeed::listen(quint16 port, const QHostAddress &address)
 {
-    if (!m_socket.bind(QHostAddress::LocalHost, port, QUdpSocket::ShareAddress)) {
-        qWarning() << "Detection feed: cannot bind UDP port" << port << m_socket.errorString();
+    if (!m_socket.bind(address, port, QUdpSocket::ShareAddress)) {
+        qWarning() << "Detection feed: cannot bind UDP address" << address.toString()
+                   << "port" << port << m_socket.errorString();
         return false;
     }
     return true;

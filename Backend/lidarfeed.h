@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QElapsedTimer>
+#include <QHostAddress>
 #include <QList>
 #include <QObject>
 #include <QPointF>
@@ -18,7 +19,7 @@ class LidarFeed : public QObject
 public:
     explicit LidarFeed(QObject *parent = nullptr);
 
-    bool listen(quint16 port);
+    bool listen(quint16 port, const QHostAddress &address);
     void setScan(const QList<QPointF> &scan);
     QList<QPointF> points() const { return m_points; }
     bool streaming() const { return m_streaming; }

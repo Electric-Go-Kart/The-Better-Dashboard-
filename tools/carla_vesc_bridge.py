@@ -449,7 +449,8 @@ def main():
     ap.add_argument("--odom-port", type=int, default=5603, help="UDP port for left/right wheel speeds (0 = off)")
     ap.add_argument("--odom-hz", type=float, default=50.0)
     ap.add_argument("--odom-noise", type=float, default=0.02, help="wheel speed noise, m/s (1 sigma)")
-    ap.add_argument("--cam-host", default="127.0.0.1", help="dashboard UDP host")
+    ap.add_argument("--cam-host", default="127.0.0.1",
+                    help="dashboard UDP host for camera, lidar, and detection feeds")
     ap.add_argument("--cam-port", type=int, default=5600, help="matches DASH_CAMERA_PORT")
     ap.add_argument("--cam-width", type=int, default=320)
     ap.add_argument("--cam-height", type=int, default=180)
