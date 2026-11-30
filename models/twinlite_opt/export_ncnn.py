@@ -20,7 +20,7 @@ def load_model(repo, config, weight=None, patched=True):
     sys.path.insert(0, repo)
     from model.model import CAAM, TwinLiteNetPlus
 
-    import twinlite_patch
+    import models.twinlite_opt.twinlite_patch as twinlite_patch
     if not hasattr(CAAM, "_upstream_forward"):
         CAAM._upstream_forward = CAAM.forward
     CAAM.forward = twinlite_patch.caam_forward if patched else CAAM._upstream_forward

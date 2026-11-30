@@ -1,16 +1,11 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Window
 import "./dashboard/Theme.js" as Theme
 
-Window {
+Item {
     id: root
-    width: 1100
-    height: 600
-    minimumWidth: 700
-    minimumHeight: 420
-    title: "ML sensor debug"
-    color: Theme.surface
+    width: 800
+    height: 480
     visible: false
 
     onVisibleChanged: {
@@ -20,6 +15,14 @@ Window {
             mlDebugFeed.stop()
     }
     Component.onDestruction: mlDebugFeed.stop()
+
+    Rectangle {
+        anchors.fill: parent
+        color: Theme.surface
+        MouseArea {
+            anchors.fill: parent
+        }
+    }
 
     Column {
         anchors.fill: parent
@@ -43,6 +46,11 @@ Window {
             Button {
                 text: "Connect"
                 onClicked: mlDebugFeed.start(piHost.text)
+            }
+            Button {
+                objectName: "closeMlDebug"
+                text: "Close"
+                onClicked: root.visible = false
             }
             Text {
                 text: mlDebugFeed.error

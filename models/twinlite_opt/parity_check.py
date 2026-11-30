@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 import torch
 
-from export_ncnn import DEFAULT_REPO, load_model
+from models.twinlite_opt.export_ncnn import DEFAULT_REPO, load_model
 
 W_, H_ = 640, 384
 
@@ -81,7 +81,7 @@ def torch_forward(model, chw):
 
 
 def set_caam(patched):
-    import twinlite_patch
+    import models.twinlite_opt.twinlite_patch as twinlite_patch
     from model.model import CAAM
     CAAM.forward = twinlite_patch.caam_forward if patched else CAAM._upstream_forward
 

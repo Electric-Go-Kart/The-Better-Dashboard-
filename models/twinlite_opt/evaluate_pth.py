@@ -6,8 +6,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from export_ncnn import DEFAULT_REPO, load_model
-from parity_check import Metric, load_gt, preprocess
+from models.twinlite_opt.export_ncnn import DEFAULT_REPO, load_model
+from models.twinlite_opt.parity_check import Metric, load_gt, preprocess
 
 
 def main():

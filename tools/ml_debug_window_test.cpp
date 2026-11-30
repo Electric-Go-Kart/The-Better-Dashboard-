@@ -58,12 +58,16 @@ int main(int argc, char **argv)
         qWarning() << component.errors();
         qFatal("debug window failed to load");
     }
-    QQuickWindow *window = qobject_cast<QQuickWindow *>(object);
-    if (!window) qFatal("debug page is not a window");
-    QObject *host = window->findChild<QObject *>("mlDebugPiHost");
+    QQuickWindow window;
+    window.resize(800, 480);
+    window.show();
+    QQuickItem *page = qobject_cast<QQuickItem *>(object);
+    if (!page) qFatal("debug page is not an item");
+    page->setParentItem(window.contentItem());
+    QObject *host = page->findChild<QObject *>("mlDebugPiHost");
     if (!host) qFatal("Pi host field not found");
     host->setProperty("text", "127.0.0.1");
-    window->show();
+    page->setVisible(true);
     wait(100);
     if (!camera.hasPendingDatagrams() || !yolo.hasPendingDatagrams())
         qFatal("debug subscriptions not sent");
@@ -82,7 +86,7 @@ int main(int argc, char **argv)
     wait(100);
     if (!debug.cameraLive() || !debug.yoloLive() || debug.boxes().size() != 1)
         qFatal("debug frames not received");
-    if (!hasItem(window->contentItem(), "yoloDebugBox"))
+    if (!hasItem(window.contentItem(), "yoloDebugBox"))
         qFatal("YOLO box was not rendered");
     wait(2100);
     if (debug.cameraLive() || debug.yoloLive() || !debug.boxes().isEmpty())
@@ -92,7 +96,8 @@ int main(int argc, char **argv)
     wait(100);
     if (!debug.cameraLive() || !debug.yoloLive())
         qFatal("debug data did not recover after going stale");
-    window->hide();
+    QObject *close = page->findChild<QObject *>("closeMlDebug");
+    if (!close || !QMetaObject::invokeMethod(close, "clicked")) qFatal("could not close debug page");
     wait(100);
     bool cameraStop = false, yoloStop = false;
     while (camera.hasPendingDatagrams())
@@ -113,6 +118,9 @@ int main(int argc, char **argv)
         qWarning() << settings.errors();
         qFatal("settings failed to load");
     }
+    QQuickItem *settingsItem = qobject_cast<QQuickItem *>(settingsObject);
+    if (!settingsItem) qFatal("settings page is not an item");
+    settingsItem->setParentItem(window.contentItem());
     QObject *button = settingsObject->findChild<QObject *>("openMlDebug");
     QObject *settingsWindow = settingsObject->findChild<QObject *>("mlDebugWindow");
     if (!button || !settingsWindow) qFatal("settings debug controls not found");
@@ -123,6 +131,10 @@ int main(int argc, char **argv)
     wait(100);
     if (!settingsWindow->property("visible").toBool() || !debug.active())
         qFatal("settings button did not open and subscribe");
+    QQuickItem *settingsPanel = qobject_cast<QQuickItem *>(settingsWindow);
+    if (!settingsPanel || settingsPanel->window() != &window
+        || settingsPanel->width() != settingsItem->width() || settingsPanel->height() != settingsItem->height())
+        qFatal("debug panel is not embedded in the settings window");
     settingsWindow->setProperty("visible", false);
     wait(100);
     if (debug.active()) qFatal("closing settings window did not stop debug");

@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import parity_check
+import models.twinlite_opt.parity_check as parity_check
 
 
 class ValidationMetricsTest(unittest.TestCase):

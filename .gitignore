@@ -97,7 +97,6 @@ venv/
 *.onnx
 *.param
 *.bin
-/models/
 !/tools/twinlite_opt/**/*.pth
 !/tools/twinlite_opt/**/*.pt
 !/tools/twinlite_opt/**/*.onnx

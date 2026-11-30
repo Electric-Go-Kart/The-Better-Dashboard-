@@ -254,8 +254,7 @@ Item {
                     objectName: "openMlDebug"
                     text: "ML Sensor Debug"
                     onClicked: {
-                        debugWindow.show()
-                        debugWindow.raise()
+                        debugWindow.visible = true
                         root.resetInactivityTimer()
                     }
                 }
@@ -365,6 +364,8 @@ Item {
     MlDebugWindow {
         id: debugWindow
         objectName: "mlDebugWindow"
+        anchors.fill: parent
+        z: 1
         onVisibleChanged: {
             if (visible)
                 inactivityTimer.stop()

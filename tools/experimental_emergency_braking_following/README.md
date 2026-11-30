@@ -95,20 +95,6 @@ lidar braking is unaffected by the Pi, and `--no-vision` or killing the vision n
 This older `eb_drive.py --pi-host` path does **not** run the planner on the Pi. For the full experimental split,
 use the separate scripts below.
 
-### Raw Pi lidar scan viewer
-
-To inspect raw STL-27L returns in a scaled graphical viewer without CARLA or planner filtering, stop
-`pi_setup.py` first so it releases the serial device, then run this on the Pi from `~/gokart-tools`:
-
-    uv run python experimental_emergency_braking_following/pi_lidar_web_view.py
-
-Open the printed URL on a computer on the same trusted network, replacing `<PI_IP>` with the Pi's address.
-The polar plot shows 0° forward and positive angles to the right; the adjacent chart shows raw return counts
-per 10° sector for the latest full rotation. The plot-radius control only zooms and does not change those
-counts. The display reports valid packets, nonzero returns, nearest distance and CRC errors. This viewer does
-not apply the planner's kart-body mask, range limits or point-window filtering. The HTTP viewer is unauthenticated;
-use only on a trusted network. Press Ctrl-C on the Pi to stop.
-
 ## Pi bench test with the real lidar and camera (no CARLA)
 
 ### One-command Pi launcher
