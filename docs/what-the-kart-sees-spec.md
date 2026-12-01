@@ -83,7 +83,7 @@ restrict access with a firewall; UDP messages are unauthenticated.
 
 ## 5. CARLA test setup (desktop)
 
-The bridge [carla_vesc_bridge.py](../tools/ingest/simulated/carla/carla_vesc_bridge.py) now sends:
+The bridge [carla_vesc_bridge.py](../ml-tools/ingest/simulated/carla/carla_vesc_bridge.py) now sends:
 
 - CAN status frames (as before)
 - Camera, LiDAR, and detection feeds using the

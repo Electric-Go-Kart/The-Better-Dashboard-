@@ -36,7 +36,7 @@ the configured feed ports.
 
 For example, if the dashboard Pi advertises `dashboard.local`, use
 `--cam-host dashboard.local` with
-`tools/ingest/simulated/carla/carla_vesc_bridge.py`; that option is
+`ml-tools/ingest/simulated/carla/carla_vesc_bridge.py`; that option is
 the destination for all three feeds. The sensor Pi must have an mDNS resolver
 such as Avahi configured. The dashboard's network must allow inbound UDP on
 these ports. Binding to `0.0.0.0` exposes the listeners on every IPv4

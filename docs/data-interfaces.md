@@ -28,7 +28,7 @@ accordingly. `d` defaults to the distance calculated from `x` and `y`; absent
 
 ## Sources and modes
 
-- **CARLA:** `tools/ingest/simulated/carla/carla_vesc_bridge.py` sends VESC-style telemetry on
+- **CARLA:** `ml-tools/ingest/simulated/carla/carla_vesc_bridge.py` sends VESC-style telemetry on
   `vcan0`, plus camera, LiDAR, and detections over UDP. The detection feed is
   based on CARLA world/actor ground truth, not the real perception pipeline.
   The bridge does not translate dashboard CAN commands into CARLA controls.

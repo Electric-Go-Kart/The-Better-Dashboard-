@@ -80,7 +80,7 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
-/runs/
+runs/
 
 # Python
 # ------
@@ -98,18 +98,16 @@ venv/
 *.onnx
 *.param
 *.bin
-!/tools/twinlite_opt/**/*.pth
-!/tools/twinlite_opt/**/*.pt
-!/tools/twinlite_opt/**/*.onnx
-!/tools/twinlite_opt/**/*.param
-!/tools/twinlite_opt/**/*.bin
-!/tools/yolo_opt/**/*.pth
-!/tools/yolo_opt/**/*.pt
-!/tools/yolo_opt/**/*.onnx
-!/tools/yolo_opt/**/*.param
-!/tools/yolo_opt/**/*.bin
+!/ml-tools/models/twinlite_opt/**/*.pth
+!/ml-tools/models/twinlite_opt/**/*.pt
+!/ml-tools/models/twinlite_opt/**/*.onnx
+!/ml-tools/models/twinlite_opt/**/*.param
+!/ml-tools/models/twinlite_opt/**/*.bin
+!/ml-tools/models/yolo_opt/**/*.pth
+!/ml-tools/models/yolo_opt/**/*.pt
+!/ml-tools/models/yolo_opt/**/*.onnx
+!/ml-tools/models/yolo_opt/**/*.param
+!/ml-tools/models/yolo_opt/**/*.bin
 
-# Promoted pipeline run output (frames, CSVs, summaries)
-/tools/process/lane_assist/runs/
-/tools/process/emergency_braking_following/runs/
-/tools/_out/
+# Harness output
+/ml-tools/_out/

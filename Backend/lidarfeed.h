@@ -9,7 +9,7 @@
 #include <QUdpSocket>
 #include <array>
 
-// Receives low-density lidar scans from tools/ingest/simulated/carla/carla_vesc_bridge.py.
+// Receives low-density lidar scans from ml-tools/ingest/simulated/carla/carla_vesc_bridge.py.
 // Each UDP datagram is one scan: little-endian int16 pairs (x forward, y right) in centimetres.
 class LidarFeed : public QObject
 {

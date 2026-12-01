@@ -43,14 +43,14 @@ used to test actuators on a moving kart.
 ## Project map
 
 - `main.cpp`, `Backend/`, `UI/Dashboard/`: active Qt application.
-- `tools/`: ingest, processing, and visualization pipeline; start at [tools/README.md](tools/README.md).
+- `ml-tools/`: ingest, processing, visualization, and model utilities; start at [ml-tools/README.md](ml-tools/README.md).
 - `tests/`: C++ backend and UI test targets.
 - `deploy/`: CAN startup script and systemd service.
-- `models/`: model conversion/evaluation utilities and selected model artifacts.
+- `ml-tools/models/`: model conversion/evaluation utilities and selected model artifacts.
 
 ## Guides
 
-- [Tools pipeline and workflows](tools/README.md)
+- [Tools pipeline and workflows](ml-tools/README.md)
 - [CAN deployment and network setup](docs/boot2qt-can-deployment.md)
 - [What The Kart Sees behavior and design](docs/what-the-kart-sees-spec.md)
 - [ML integration notes](docs/ml-integration-spec.md)
