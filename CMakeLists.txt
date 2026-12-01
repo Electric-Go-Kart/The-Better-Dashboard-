@@ -17,9 +17,7 @@ qt_add_qml_module(appQMLCDash
     VERSION 1.0
     QML_FILES
     Main.qml
-        #SOURCES dashboardcontroller.h dashboardcontroller.cpp
         SOURCES
-            test.h test.cpp
             Backend/cancontroller.h Backend/cancontroller.cpp
             Backend/camerafeed.h Backend/camerafeed.cpp
             Backend/ml_debug_feed.h Backend/ml_debug_feed.cpp
@@ -53,9 +51,6 @@ qt_add_qml_module(appQMLCDash
         RESOURCES UI/Dashboard/images/CSU-Ram-Rev.png
                   UI/Dashboard/dashboard/Theme.js
                   UI/Dashboard/dashboard/KartGeometry.js
-
-        #QML_FILES Speedometer.qml
-        #QML_FILES Dashboard.qml
 )
 
 target_include_directories(appQMLCDash PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Backend)

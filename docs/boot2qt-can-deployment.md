@@ -27,10 +27,12 @@ export DASH_PARK_BRAKE_CURRENT_A=15
 ### Receiving feeds from a sensor Pi
 
 The camera, LiDAR, and detection UDP feeds listen on localhost by default.
+Their default ports and packet formats are defined in the
+[dashboard data-interface reference](data-interfaces.md).
 For a sensor Pi connected over a trusted private Ethernet link, set
 `DASH_SENSOR_BIND_ADDRESS=0.0.0.0` in the dashboard app's run environment.
-The app listens on UDP ports `5600`, `5601`, and `5602` by default; the sensor
-sender must target the dashboard Pi's address or mDNS hostname on those ports.
+The sensor sender must target the dashboard Pi's address or mDNS hostname on
+the configured feed ports.
 
 For example, if the dashboard Pi advertises `dashboard.local`, use
 `--cam-host dashboard.local` with `tools/carla_vesc_bridge.py`; that option is

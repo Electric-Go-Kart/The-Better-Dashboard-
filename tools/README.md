@@ -1,5 +1,9 @@
 # Running the dashboard with CARLA
 
+For the repository overview, active application paths, and canonical feed
+ports/payloads, see the [project README](../README.md) and
+[dashboard data-interface reference](../docs/data-interfaces.md).
+
 ## Experimental real-sensor observation
 
 `fusion-ml.py` opens one USB camera and runs the existing TwinLiteNet and YOLO
@@ -112,18 +116,21 @@ python ~/Desktop/gokart/dashboard/The-Better-Dashboard-/tools/carla_vesc_bridge.
 DASH_CAN_INTERFACE=vcan0
 ```
 
-The bridge also attaches a front camera to the `hero` vehicle and streams it (320x180
-JPEG, 15 fps, UDP to `127.0.0.1:5600`) to the dashboard. Needs
-`pip install pillow numpy` in the venv. Change the port with `--cam-port` and
+The bridge attaches a front camera to the `hero` vehicle. It defaults to
+320x180 at 15 fps; the UDP port and JPEG contract are documented in the
+[data-interface reference](../docs/data-interfaces.md). Install `pillow` and
+`numpy` in the venv. Change the port with `--cam-port` and
 `DASH_CAMERA_PORT`; disable with `--no-camera`.
 
-It also attaches a single-plane lidar modelled on the STL-27L (1 channel, 21600 points/s, 25 m) and
-streams top-down scans to `127.0.0.1:5601` (`--lidar-port` / `DASH_LIDAR_PORT`, `--no-lidar` to skip).
-These appear under the camera on the same page.
+It also attaches a single-plane LiDAR modelled on the STL-27L (1 channel,
+21600 points/s, 25 m). Its UDP port and scan encoding are in the
+[data-interface reference](../docs/data-interfaces.md); use `--lidar-port` or
+`DASH_LIDAR_PORT` to change the port, or `--no-lidar` to skip it.
 
-Detected objects (ground truth from CARLA: actors in the camera fan keep their class,
-the rest are `unknown`) go to `127.0.0.1:5602` (`DASH_DETECTION_PORT`). See
-[docs/what-the-kart-sees-spec.md](../docs/what-the-kart-sees-spec.md).
+Detected objects are ground truth from CARLA: actors in the camera fan keep
+their class, while the rest are `unknown`. See the data-interface reference
+for the packet contract and [What The Kart Sees spec](../docs/what-the-kart-sees-spec.md)
+for rendering behavior.
 `DASH_BEV_DEMO=1` shows fake objects on the dash without the bridge.
 
 For a second sensor Pi, set `DASH_SENSOR_BIND_ADDRESS=0.0.0.0` in the dashboard
@@ -233,7 +240,7 @@ python ml_camera_harness.py --backend ncnn \
 
 ### TwinLiteNetPlus BDD validation
 
-The [parity and validation script](./twinlite_ncnn/parity_check.py) can use separate directories
+The [parity and validation script](../models/twinlite_opt/parity_check.py) can use separate directories
 for images and the authors' drivable-area and lane-line PNG annotations. For example:
 
 ```bash

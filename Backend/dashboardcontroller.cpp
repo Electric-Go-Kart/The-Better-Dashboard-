@@ -1,3 +1,5 @@
+
+
 #include "dashboardcontroller.h"
 #include <QtGlobal>
 
