@@ -73,7 +73,9 @@ def main():
     ap.add_argument("--dashboard-lidar-port", type=int, default=5601)
     ap.add_argument("--lidar-port", type=int, default=5611)
     ap.add_argument("--lidar-yaw", type=float, default=0.0)
+    # Change this if the lidar is mirrored on the kart vertically and horizontally
     ap.add_argument("--mirrored", action="store_true")
+    # Lidar configuration options, useful if lidar position changes on the kart
     ap.add_argument("--mask", type=mask_arg, action="append", default=[], metavar="FROM,TO")
     ap.add_argument("--min-m", type=float, default=0.05)
     ap.add_argument("--max-m", type=float, default=25.0)

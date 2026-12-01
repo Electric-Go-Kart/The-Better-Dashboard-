@@ -32,9 +32,9 @@ python process/lane_assist/seg_lane_node.py --ros --ros-image /carla/ego/rgb_fro
 
 Wheel odometry (lane node): the bridge streams left/right wheel speeds (m/s, the same values as the VESC frames, plus `--odom-noise`) on UDP `--odom-port` (5603, 0 = off). `seg_lane_node.py` integrates them (`yaw rate = (v_left - v_right) / --track-width`, set it to the bridge `--track`) and moves the remembered lane boundaries with the kart, so dashed gaps and crosswalks no longer freeze the lane. While odometry is live the memory lasts `--line-hold-odom` s (4) instead of `--line-hold` (1.5). With no stream it falls back to the old behaviour. Wheel slip and scrub in turns bias the yaw rate, so long blind stretches in curves still drift. The same pose interface (`est.update(..., pose)`) is where an IMU gyro would plug in later.
 
-Closed-loop test ([lane_drive.py](./lane_drive.py)): spawns (or finds) the `hero` vehicle, streams its camera and wheel speeds like the bridge, and steers using the selected controller and the lane node's offset, heading, and curvature estimate (UDP 5604 from `seg_lane_node.py`). CARLA's map is used only for the log: `drive.csv` has the estimate next to the true lane offset/heading, and `summary.txt` has kart lateral error, lane departures, estimator error, valid time and lost-lane stops. Run in two terminals, with CARLA already up and the bridge NOT running (the driver uses ports 5600 and 5603):
+Closed-loop test ([lane_drive.py](../simulated/lane_drive.py)): spawns (or finds) the `hero` vehicle, streams its camera and wheel speeds like the bridge, and steers using the selected controller and the lane node's offset, heading, and curvature estimate (UDP 5604 from `seg_lane_node.py`). CARLA's map is used only for the log: `drive.csv` has the estimate next to the true lane offset/heading, and `summary.txt` has kart lateral error, lane departures, estimator error, valid time and lost-lane stops. Run in two terminals, with CARLA already up and the bridge NOT running (the driver uses ports 5600 and 5603):
 ```bash
-.venv-carla/bin/python process/lane_assist/lane_drive.py --duration 120 --out process/lane_assist/runs/run1 [--map Town03 --spawn 5 --speed 3]
+.venv-carla/bin/python process/simulated/lane_drive.py --duration 120 --out process/lane_assist/runs/run1 [--map Town03 --spawn 5 --speed 3]
 .venv-ml/bin/python process/lane_assist/seg_lane_node.py --no-display --save-dir process/lane_assist/runs/run1/frames --csv process/lane_assist/runs/run1/lane.csv
 ```
 
@@ -45,11 +45,11 @@ Closed-loop test ([lane_drive.py](./lane_drive.py)): spawns (or finds) the `hero
 `lane_drive.py` supports four steering controllers over the same lane estimate: `pure-pursuit` (default), `stanley`, `pid`, and a kinematic-bicycle `mpc`. Each run writes the controller name into `drive.csv` and `summary.txt`. For a fair comparison, keep CARLA map, spawn point, speed, lane-node settings and duration identical, and run each controller from a fresh start. Use separate output folders:
 
 ```bash
-.venv-carla/bin/python process/lane_assist/lane_drive.py --controller pure-pursuit --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-pure-pursuit
-.venv-carla/bin/python process/lane_assist/lane_drive.py --controller stanley      --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-stanley
-.venv-carla/bin/python process/lane_assist/lane_drive.py --controller pid          --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-pid
-.venv-carla/bin/python process/lane_assist/lane_drive.py --controller mpc          --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-mpc
-.venv-carla/bin/python process/lane_assist/compare_lane_drives.py process/lane_assist/runs/compare-pure-pursuit process/lane_assist/runs/compare-stanley process/lane_assist/runs/compare-pid process/lane_assist/runs/compare-mpc
+.venv-carla/bin/python process/simulated/lane_drive.py --controller pure-pursuit --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-pure-pursuit
+.venv-carla/bin/python process/simulated/lane_drive.py --controller stanley      --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-stanley
+.venv-carla/bin/python process/simulated/lane_drive.py --controller pid          --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-pid
+.venv-carla/bin/python process/simulated/lane_drive.py --controller mpc          --duration 120 --spawn 5 --speed 3 --out process/lane_assist/runs/compare-mpc
+.venv-carla/bin/python process/simulated/compare_lane_drives.py process/lane_assist/runs/compare-pure-pursuit process/lane_assist/runs/compare-stanley process/lane_assist/runs/compare-pid process/lane_assist/runs/compare-mpc
 ```
 
 Keep the lane-node process running against the active driver's camera stream, restarting it between runs if its lane state does not reconnect. Compare the `drive:` RMS lateral error, `lane departures`, lane-node valid percentage, and lost-lane stop percentage in each `summary.txt`; lower lateral error/departures and higher valid time are preferable. `drive.csv` preserves per-sample truth and estimate for plotting. The PID and Stanley gains and MPC horizon/search width can be adjusted with `--pid-*`, `--stanley-*`, and `--mpc-*`; first compare the defaults, then tune with the same route and conditions. The MPC uses a small bounded beam search and is computationally heavier than the other controllers. These are simulation experiments, not safety-validated lane-assist controllers.

@@ -10,15 +10,18 @@ to nudge a few cm away from things beside it.
 > stationary test-bench work only. It is not safety-validated and must not be
 > used to test actuators on a moving kart.
 
-Run `eb_*` commands from this directory. Commands beginning with `process/` or
-`ingest/` are run from the `ml-tools/` directory.
+Run `eb_*` and `../simulated/` commands from this directory. Commands beginning
+with `process/` or `ingest/` are run from the `ml-tools/` directory. The
+[`../simulated/`](../simulated/) folder contains the CARLA-specific
+drivers and split protocol; the planner and bench tools remain shared.
 
 | File | Role | Venv |
 |---|---|---|
 | `eb_core.py` | clustering, tracker (constant-velocity Kalman), class voting, planner, speed controller (numpy only) | any |
-| `eb_sim.py` | offline 2D simulator + scenario self-test | any |
 | `eb_vision_node.py` | YOLO on camera UDP 5606 -> boxes JSON on UDP 5607 | `.venv-ml` |
-| `eb_drive.py` | CARLA driver: lidar, scenarios, steering, brake/throttle, log + summary | `.venv-carla` |
+| `../simulated/eb_drive.py` | CARLA driver: lidar, scenarios, steering, brake/throttle, log + summary | `.venv-carla` |
+| `../simulated/carla_split.py` | CARLA sensor bridge and simulated-only control for the Pi planner | `.venv-carla` |
+| `../simulated/split_protocol.py` | CARLA split command freshness and control-mode helpers | `.venv-carla` |
 
 ## How it decides
 
@@ -31,17 +34,6 @@ Run `eb_*` commands from this directory. Commands beginning with `process/` or
    "might step in" zone is larger; this slows the kart to a creep rather than a stop.
 5. No lidar for 0.4 s -> stop. No lane estimate for 0.5 s -> stop (lidar braking still works without vision).
 
-## Offline check (no CARLA, no GPU)
-
-    python3 eb_sim.py --selftest
-    python3 eb_sim.py --scenario ped-cross      # per-second trace
-
-Verified: static car at 5 m/s stops with 2 m to spare, slow lead followed at its speed, crossing pedestrian triggers
-AEB, a pedestrian walking along the road edge does not, oncoming traffic is ignored, a lidar dropout stops the kart,
-and every one of these also passes with vision off. A sweep of 24 pedestrian cases (3-7 m/s) had 3 contacts, all
-where the pedestrian steps out less than ~3-4 m ahead, inside the braking distance. A car cutting across the lane
-about 3 m ahead also hits. Those are limits of the kart's braking, not of the logic.
-
 ## CARLA
 
 Three terminals, in this order:
@@ -51,7 +43,7 @@ Three terminals, in this order:
     # 2 (.venv-ml)  classes
     python eb_vision_node.py --device cuda
     # 3 (.venv-carla)
-    python eb_drive.py --scenario ped-cross --spawn 6 --speed 4 --out runs/ped1
+    python ../simulated/eb_drive.py --scenario ped-cross --spawn 6 --speed 4 --out runs/ped1
 
 Scenarios: `none`, `lead-stop` (parked car ahead), `lead-slow` (car at `--lead-speed`), `ped-cross` (steps out when
 the kart is within `--ped-trigger` m), `ped-sidewalk` (walks along the road edge: must NOT cause braking).
@@ -64,7 +56,7 @@ distances come from the vehicle's bounding box).
 `runs/.../drive.csv` logs state, target speed, required decel, gap, tracked classes and the ground-truth distance
 to the scenario object; `summary.txt` reports collisions, closest approach, AEB time and lane RMS.
 
-Ports: camera 5600 (lane node), 5606 (vision node), lane state 5604, boxes 5607, odometry 5603, debug view 5608.
+Ports: camera 5600 (lane node), 5606 (vision node), lane state 5604, boxes 5607, odometry 5603, debug data 5608.
 The planner also sends the same debug data to the dashboard on 5609. Set `--dashboard-debug-port 0`
 to disable it or change the port and set `DASH_PLANNER_PORT` on the dashboard to match.
 
@@ -72,12 +64,7 @@ to disable it or change the port and set `DASH_PLANNER_PORT` on the dashboard to
 
 - `python eb_vision_node.py --device cuda --show` opens a window with the camera frame and the boxes being sent
   (the console line every 5 s shows ms/frame and fps).
-- `python eb_view.py` (`.venv-ml`, start it any time) shows a top-down view fed by `eb_drive.py`: lidar points, each
-  track coloured by its matched class with its id, class votes and velocity arrow, the YOLO boxes as coloured
-  bearing lines at the top, the bearing span of each track (short lines at the kart), the lane path and corridor,
-  the track the planner is reacting to (red circle), and state / target speed / required decel / gap. A track is
-  matched to a box when the box's bearing range overlaps the track's span; grey = no class yet (treated as
-  person-like). `--save-dir DIR` writes a PNG per frame.
+- The dashboard's What The Kart Sees page shows planner metrics and the estimated lane path and corridor.
 - `drive.csv` also logs the classes of the tracks each tick.
 `seg_lane_node.py` now also sends `width` in its state message (used for the nudge room).
 
@@ -93,7 +80,7 @@ TwinLiteNet speed and the effect of their delay on driving.
         --state-udp DESKTOP_IP:5604
     python eb_vision_node.py --backend ncnn --yolo-param y.param --yolo-bin y.bin --out-host DESKTOP_IP
     # desktop
-    python eb_drive.py --pi-host PI_IP --scenario ped-cross --spawn 6 --out runs/pi1
+    python ../simulated/eb_drive.py --pi-host PI_IP --scenario ped-cross --spawn 6 --out runs/pi1
 
 Use a wired link (Wi-Fi jitter would be blamed on the Pi), and check the Pi's `ms/frame` lines against the
 `lane_age` / camera-box timing in `drive.csv`. Compare the same scenario with `--pi-host` unset (desktop GPU) to
@@ -201,8 +188,7 @@ the debug protocol has no authentication or encryption and supports one viewer a
 
 The desktop runs CARLA, the dashboard and `carla_split.py`. The Pi runs the lane and YOLO nodes and
 `pi_planner.py`: lidar clustering/tracking, class fusion, speed planning and steering all happen on the Pi.
-The desktop forwards the Pi's fused objects to the dashboard's localhost detection feed; it displays the
-Pi's recommendations in the existing `eb_view.py` viewer. The normal dashboard telemetry bridge can still
+The desktop forwards the Pi's fused objects to the dashboard's localhost detection feed. The normal dashboard telemetry bridge can still
 provide speed, camera and lidar, but must not publish its ground-truth detections at the same time.
 
 **Simulation only.** No Pi process in this split opens CAN or controls an actuator. The CARLA bridge invokes
@@ -274,20 +260,16 @@ the selected frame is current. The lane node's camera geometry must match the CA
 The model size must match its fixed ncnn export; the example opts into letterboxing and removes padding from
 the resulting masks. Without `--seg-letterbox`, the previous stretched preprocessing remains the default.
 
-### Start the desktop bridge and viewer
+### Start the desktop bridge
 
 In another desktop terminal, after the hero and Pi processes are running:
 
     cd /path/to/The-Better-Dashboard-
-    ml-tools/.venv-carla/bin/python ml-tools/process/emergency_braking_following/carla_split.py \
+    ml-tools/.venv-carla/bin/python ml-tools/process/simulated/carla_split.py \
         --pi-host PI_IP --mode shadow --duration 600 --scenario none
 
-    ml-tools/.venv-ml/bin/python ml-tools/process/emergency_braking_following/eb_view.py
-
-Shadow mode never changes the hero's steering, pedals or autopilot, including on exit. The viewer shows the
-Pi's recommended steering, throttle and brake, tracks, lane, planner state and locally measured debug-link age.
-It marks the link stale after one second without packets (`--stale-after` changes that).
-The dashboard's What The Kart Sees page also shows planner metrics and the estimated lane path,
+Shadow mode never changes the hero's steering, pedals or autopilot, including on exit.
+The dashboard's What The Kart Sees page shows planner metrics and the estimated lane path,
 corridor and edges. Its LiDAR dots use the dashboard's own LiDAR feed, independent of the planner.
 The overlay disappears after one second without valid debug data; it is an estimate, not a safety guarantee.
 
@@ -309,11 +291,11 @@ scenario actors on exit.
 | Pi | 5600, 5606 | JPEG camera for lane, YOLO respectively |
 | Pi | 5603, 5604, 5607 | wheel odometry, local lane state, local boxes |
 | Pi | 5611, 5612 | lidar scan, ego state and geometry |
-| Desktop | 5613, 5608, 5609 | commands/fused tracks, viewer debug data, dashboard planner data |
+| Desktop | 5613, 5608, 5609 | commands/fused tracks, optional debug data, dashboard planner data |
 | Desktop loopback | 5602 | forwarded fused dashboard objects |
 
-Allow the needed incoming UDP ports in each host's firewall. Lane/boxes/odometry remain local to the Pi; the
-viewer listens on the desktop. `--no-dashboard-detections` disables forwarding. Do not run another producer
+Allow the needed incoming UDP ports in each host's firewall. Lane/boxes/odometry remain local to the Pi.
+`--no-dashboard-detections` disables forwarding. Do not run another producer
 on the same dashboard detection port. If the split is stopped normally or the Pi command expires, forwarded
 objects are cleared; abrupt termination of the desktop bridge cannot send a clear.
 
@@ -326,15 +308,14 @@ not independent safety guarantees. Camera, lane, boxes and lidar datagrams have 
 verification or synchronized frame IDs, and UDP packets may be dropped, delayed or reordered. In particular,
 a recent Pi command is not proof that its underlying camera frame was recent.
 
-Start with shadow mode, confirm viewer updates and fused detections, and stop the Pi planner to check that the
-viewer marks the link stale. Only then try simulated mode in a clear CARLA scene: stop/restart the planner and
+Start with shadow mode, confirm dashboard planner updates and fused detections, and stop the Pi planner to check
+that the dashboard clears the stale planner overlay. Only then try simulated mode in a clear CARLA scene: stop/restart the planner and
 observe the desktop's autopilot/resume messages. The split uses separate processes and UDP on each host; do not
 run the two-machine example as-is with both hosts on localhost because camera ports can conflict.
 
 ## Limitations
 
-- The CARLA scripts were written without access to a CARLA server here: only the core, the simulator and a compile
-  check were run. Expect to tune `--lidar-x`, the speed controller gains and the scenario placement on first run.
+- Expect to tune `--lidar-x`, the speed controller gains and the scenario placement in CARLA.
 - Lidar is a single plane. Anything below or above it (curbs, low obstacles) is invisible; the CARLA lidar sees the
   hero's own body unless it is mounted clear of it (the planner masks the kart footprint).
 - Velocity comes from track centroids, so it is noisy for large or half-visible objects. Moving objects are smeared

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print comparable lane-keeping metrics for one or more lane_drive.py output folders."""
+"""Print comparable CARLA lane-keeping metrics for lane_drive.py output folders."""
 import argparse
 import csv
 import math

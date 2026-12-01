@@ -1,6 +1,10 @@
+import sys
 import unittest
+from pathlib import Path
 
-from split_protocol import CommandGate, ControlMode
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from simulated.split_protocol import CommandGate, ControlMode
 
 
 class CommandGateTest(unittest.TestCase):

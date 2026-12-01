@@ -1,6 +1,6 @@
 """Lidar-first obstacle tracking, class-aware motion prediction and a braking/following planner.
 
-numpy only (no CARLA, no torch), so the same code runs in eb_drive.py and in the offline eb_sim.py.
+numpy only (no CARLA, no torch), so the same code runs in the CARLA driver and Pi planner.
 Frames: kart frame is x forward, y right (m), like the lidar. The odom frame is the kart frame at start,
 integrated from wheel speeds (what the real kart has), so tracks survive the kart's own motion.
 """

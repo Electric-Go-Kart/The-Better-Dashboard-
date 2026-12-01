@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tune lane-controller gains with short closed-loop CARLA trials (hill climbing), live in the terminal.
 
-Keep seg_lane_node.py running in its own terminal (.venv-ml), then in .venv-carla:
-    python tune_lane.py --controllers pure-pursuit stanley pid mpc --trials 12 --trial-s 30 --spawn 6 --speed 3
+Keep seg_lane_node.py running in its own terminal (.venv-ml), then from ml-tools/ in .venv-carla:
+    python process/simulated/tune_lane.py --controllers pure-pursuit stanley pid mpc --trials 12 --trial-s 30 --spawn 6 --speed 3
 Each trial runs lane_drive.py for --trial-s seconds with one gain set. Trial 1 is the defaults; later
 trials perturb the best set so far, with a shrinking step. Unknown flags (e.g. --map Town03) are passed
 through to lane_drive.py. Results: <out>/results.csv, <out>/best.json, one folder per trial.

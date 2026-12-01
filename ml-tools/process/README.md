@@ -10,8 +10,9 @@ dashboard telemetry, perception results, or planner/debug output.
 
 - [`sensor_fusion/`](sensor_fusion/) combines camera, LiDAR, and optional CAN
   observations.
-- [`lane_assist/`](lane_assist/) estimates lane geometry and contains CARLA
-  steering experiments.
+- [`lane_assist/`](lane_assist/) estimates lane geometry and provides steering
+  controllers.
 - [`emergency_braking_following/`](emergency_braking_following/) contains
-  perception and planning workflows, including CARLA and stationary bench
-  entry points.
+  perception and planning workflows and stationary bench entry points.
+- [`simulated/`](simulated/) contains CARLA-specific drivers,
+  controller tuning and split-protocol helpers for these workflows.

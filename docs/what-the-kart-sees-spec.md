@@ -72,8 +72,8 @@ unchanged, rows are updated in place so QML delegates and animations are not rec
 Page: [WhatTheKartSeesPage.qml](../UI/Dashboard/WhatTheKartSeesPage.qml). Icons:
 [DetectionIcon.qml](../UI/Dashboard/DetectionIcon.qml).
 
-The experimental planner sends a separate copy of the `eb_view.py` debug packet to port 5609,
-so both views can run together. The overlay is an estimate, not a measured road boundary or
+The planner sends a debug packet to the dashboard on port 5609.
+The overlay is an estimate, not a measured road boundary or
 a safety guarantee. The dashboard clears it after one second without a valid packet. LiDAR dots
 always use the dashboard's own raw feed, independently of the planner. Returns are refreshed
 by bearing and expire after 0.5 seconds without a replacement. They are not motion-compensated,

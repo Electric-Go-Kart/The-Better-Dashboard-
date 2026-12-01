@@ -24,6 +24,29 @@ After measurement, replace `None` in `camera_config.py` with
 `CameraIntrinsics(width=..., height=..., fx=..., fy=..., cx=..., cy=..., distortion=(...))`,
 using the measured numeric values and distortion coefficients in OpenCV order.
 
+## Examples
+
+From `ml-tools/`, stream USB camera 0 to the local lane and YOLO nodes and
+to a dashboard on a trusted network:
+
+```bash
+uv run python ingest/camera/real/camera_bridge.py \
+  --camera 0 --dashboard-host DASHBOARD_IP
+```
+
+Replace `DASHBOARD_IP` with the dashboard's address. The default destinations
+are local UDP ports 5600 and 5606 and dashboard UDP port 5600. Configure the
+dashboard to accept remote camera traffic; see the
+[data-interface reference](../../../../docs/data-interfaces.md).
+
+Run the camera bridge tests from `ml-tools/`:
+
+```bash
+uv run python ingest/camera/real/test_camera_bridge.py
+```
+
+The tests use a mocked camera and do not require USB hardware.
+
 For stationary bench workflows, [`../../bench_setup.py`](../../bench_setup.py)
 launches the camera and LiDAR producers and publishes fixed bench state.
 The Pi launcher uses the same output dimensions and FOV for the bench lane

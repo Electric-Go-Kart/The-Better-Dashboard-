@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Closed-loop lane keeping in CARLA from seg_lane_node.py's output, with a log scored against the map.
 
-Run in .venv-carla (needs carla + the bridge's helpers). Two processes:
-    terminal 1 (.venv-carla):  python lane_drive.py --duration 120 --out runs/run1
-    terminal 2 (.venv-ml):     python seg_lane_node.py --no-display --save-dir runs/run1/frames
+Run from ml-tools/ in .venv-carla (needs carla + the bridge's helpers). Two processes:
+    terminal 1 (.venv-carla):  python process/simulated/lane_drive.py --duration 120 --out runs/run1
+    terminal 2 (.venv-ml):     python process/lane_assist/seg_lane_node.py --no-display --save-dir runs/run1/frames
 The driver spawns (or finds) the 'hero' vehicle, streams its camera JPEGs on UDP 5600 and wheel speeds on
 5603 exactly like the bridge, reads the lane state on UDP 5604 and steers with pure pursuit. The steering
 input is ONLY the lane node's estimate. CARLA's map is used for the log: true lane offset / heading are
@@ -22,6 +22,7 @@ from pathlib import Path
 
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "simulated" / "carla"))
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
 import carla  # noqa: E402
 from carla_vesc_bridge import CameraStreamer, OdomStreamer, attach_camera, read_carla  # noqa: E402
 from lane_controllers import make_controller  # noqa: E402

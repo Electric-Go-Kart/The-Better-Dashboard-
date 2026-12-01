@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Emergency braking + following in CARLA: lidar first, YOLO for the class, lane node for steering (.venv-carla).
 
-Three processes (see README.md):
-    .venv-carla:  python eb_drive.py --scenario ped-cross --out runs/ped1
+Three processes from the emergency_braking_following directory (see README.md):
+    .venv-carla:  python ../simulated/eb_drive.py --scenario ped-cross --out runs/ped1
     .venv-ml:     python ../lane_assist/seg_lane_node.py --no-display      (lane geometry, UDP 5604)
     .venv-ml:     python eb_vision_node.py --device cuda                                (YOLO classes, UDP 5607)
 Add --truth-lane to steer from the map instead of the lane node (so you can test braking on its own), and
@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS_ROOT = HERE.parents[1]
 sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "simulated" / "carla"))
 sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "emergency_braking_following"))
 import carla  # noqa: E402
 from carla_vesc_bridge import CameraStreamer, LidarStreamer, OdomStreamer, attach_camera, read_carla, spawn_traffic  # noqa: E402
 from lane_controllers import make_controller  # noqa: E402
@@ -76,7 +76,7 @@ class LidarSink:
 
 
 def debug_msg(a, p, now, speed, d, nudge, lane, win, odo, trk, boxes_rx, box_seen):
-    """Everything eb_view.py draws: points, tracks with class votes, the camera boxes as bearing wedges, the decision."""
+    """Build the planner debug packet with points, tracks, camera-box bearings and the decision."""
     pts = win.current(now, odo)
     if len(pts) > 700:
         pts = pts[:: -(-len(pts) // 700)]
@@ -198,7 +198,7 @@ def main():
     ap.add_argument("--track", type=float, default=0.9)
     ap.add_argument("--keep-lights", action="store_true")
     ap.add_argument("--pi-host", default="127.0.0.1", help="where the lane / vision nodes run (the Pi's IP); camera and odometry are sent there")
-    ap.add_argument("--debug-port", type=int, default=5608, help="UDP port for eb_view.py (0 = off)")
+    ap.add_argument("--debug-port", type=int, default=5608, help="UDP port for planner debug data (0 = off)")
     ap.add_argument("--dashboard-debug-port", type=int, default=5609, help="dashboard planner feed (0 = off)")
     a = ap.parse_args()
 
