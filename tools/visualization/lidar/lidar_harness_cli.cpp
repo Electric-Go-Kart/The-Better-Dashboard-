@@ -4,7 +4,7 @@
 //   type 1: JSON {"scan":N,"boxes":[{"cam":0,"u0":..,"u1":..,"cls":"person","conf":0.9}]}, camera boxes
 //           for revolution N, converted and matched by LidarPipeline
 // Each revolution goes through LidarPipeline (range/body mask, clustering, camera fusion, persistence,
-// tracker) and one JSON line is printed on stdout. Driven by tools/lidar_harness.py.
+// tracker) and one JSON line is printed on stdout. Driven by lidar_harness.py.
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>

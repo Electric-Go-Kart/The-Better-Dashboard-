@@ -10,7 +10,8 @@ from pathlib import Path
 
 import carla
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "simulated" / "carla"))
 from carla_vesc_bridge import CameraStreamer, LidarStreamer, OdomStreamer, attach_camera, read_carla
 from eb_drive import LidarSink, SCENARIOS, Tee, spawn_scenario
 from split_protocol import CommandGate, ControlMode

@@ -34,7 +34,7 @@ COCO_TO_BEV = {0: "person", 1: "bike", 3: "bike", 2: "vehicle", 5: "vehicle", 7:
 BEV_COLORS = {"person": (60, 60, 255), "bike": (255, 160, 40), "vehicle": (60, 200, 60),
               "pole/barrier": (0, 200, 255)}
 
-MODELS_DIR = Path(os.environ.get("ML_MODELS_DIR", Path(__file__).resolve().parents[3] / "models"))
+MODELS_DIR = Path(os.environ.get("ML_MODELS_DIR", Path(__file__).resolve().parents[5] / "models"))
 
 
 def sigmoid(x):

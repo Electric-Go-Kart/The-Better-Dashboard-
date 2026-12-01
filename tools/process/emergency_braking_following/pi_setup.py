@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run and monitor the experimental Pi sensor and ML processes in one terminal."""
+"""Run and monitor the Pi sensor and ML processes in one terminal."""
 
 import argparse
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 HERE = Path(__file__).resolve().parent
-TOOLS = HERE.parent
+TOOLS = HERE.parents[1]
 SENSOR_OPTIONS = {
     "--fps", "--jpeg-quality", "--lidar-yaw", "--mirrored", "--mask", "--min-m", "--max-m",
     "--target-speed", "--wheelbase", "--max-steer-deg", "--kart-width", "--front-m", "--rear-m",
@@ -138,7 +138,7 @@ def parser():
 
 def commands(args, ports):
     python = sys.executable
-    lane = [python, "-u", str(TOOLS / "experimental_lane_assist" / "seg_lane_node.py"),
+    lane = [python, "-u", str(TOOLS / "process" / "lane_assist" / "seg_lane_node.py"),
             "--backend", "ncnn", "--no-display", "--latest-frame",
             "--seg-param", args.seg_param, "--seg-bin", args.seg_bin,
             "--seg-width", "640", "--seg-height", "384", "--seg-letterbox",
@@ -155,7 +155,8 @@ def commands(args, ports):
                "--dashboard-detection-port", "5602" if args.mode == "bench" else "0"]
     result = [("lane", lane), ("yolo", yolo), ("planner", planner)]
     if args.mode == "bench":
-        sensor = [python, "-u", str(HERE / "pi_sensor_bridge.py"), "--camera", str(args.camera),
+        sensor = [python, "-u", str(TOOLS / "ingest" / "camera" / "real" / "pi_sensor_bridge.py"),
+                  "--camera", str(args.camera),
                   "--lidar", args.lidar, "--speed", str(args.speed),
                   "--dashboard-host", args.dashboard_host]
         result.append(("sensor bridge", sensor + args.sensor_arg))

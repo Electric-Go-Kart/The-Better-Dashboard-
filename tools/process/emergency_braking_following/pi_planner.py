@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental CARLA-only Pi planner. Receives sensors; never opens an actuator interface."""
+"""CARLA-only Pi planner. Receives sensors; never opens an actuator interface."""
 import argparse
 import json
 import math
@@ -11,7 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "experimental_lane_assist"))
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
 from lane_controllers import PurePursuit
 from eb_core import Odometry, Params, Planner, PointWindow, SpeedController, Tracker, apply_boxes, cluster
 

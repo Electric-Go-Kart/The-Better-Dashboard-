@@ -3,7 +3,7 @@
 
 Three processes (see README.md):
     .venv-carla:  python eb_drive.py --scenario ped-cross --out runs/ped1
-    .venv-ml:     python ../experimental_lane_assist/seg_lane_node.py --no-display      (lane geometry, UDP 5604)
+    .venv-ml:     python ../lane_assist/seg_lane_node.py --no-display      (lane geometry, UDP 5604)
     .venv-ml:     python eb_vision_node.py --device cuda                                (YOLO classes, UDP 5607)
 Add --truth-lane to steer from the map instead of the lane node (so you can test braking on its own), and
 --no-vision to run lidar-only. The kart only steers by the lane estimate (plus a small in-lane nudge away from
@@ -25,8 +25,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
-sys.path.insert(0, str(HERE.parent / "experimental_lane_assist"))
+TOOLS_ROOT = HERE.parents[1]
+sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "simulated" / "carla"))
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
 sys.path.insert(0, str(HERE))
 import carla  # noqa: E402
 from carla_vesc_bridge import CameraStreamer, LidarStreamer, OdomStreamer, attach_camera, read_carla, spawn_traffic  # noqa: E402

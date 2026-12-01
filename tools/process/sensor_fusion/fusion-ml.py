@@ -6,6 +6,7 @@ import json
 import math
 import socket
 import struct
+import sys
 import threading
 import time
 from pathlib import Path
@@ -13,10 +14,19 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+for tool_path in (
+    TOOLS_ROOT / "visualization" / "camera",
+    TOOLS_ROOT / "ingest" / "lidar" / "real",
+    TOOLS_ROOT / "process" / "lane_assist",
+    TOOLS_ROOT / "process" / "emergency_braking_following",
+):
+    sys.path.insert(0, str(tool_path))
+
 import ml_camera_harness as ml
 from stl27l_decoder import STL27LPacketDecoder, crc8
-from experimental_lane_assist import seg_lane_node as lane_node
-from experimental_emergency_braking_following.eb_core import (
+import seg_lane_node as lane_node
+from eb_core import (
     Odometry, Params, Planner, PointWindow, Tracker, apply_boxes, cluster,
 )
 

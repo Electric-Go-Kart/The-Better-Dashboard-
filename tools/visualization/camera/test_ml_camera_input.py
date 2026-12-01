@@ -2,13 +2,18 @@ import contextlib
 import io
 import sys
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
 
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "emergency_braking_following"))
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
+
 import ml_camera_harness as ml
-from experimental_emergency_braking_following import eb_vision_node
-from experimental_lane_assist import seg_lane_node
+import eb_vision_node
+import seg_lane_node
 
 
 class CameraFramesTest(unittest.TestCase):

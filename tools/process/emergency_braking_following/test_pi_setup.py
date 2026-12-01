@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+from pathlib import Path
 import socket
 import subprocess
 import sys
@@ -78,6 +79,15 @@ class LauncherTest(unittest.TestCase):
                          "192.0.2.1")
         self.assertEqual(bench["planner"][bench["planner"].index("--dashboard-detection-port") + 1], "5602")
         self.assertEqual(simulation["planner"][simulation["planner"].index("--dashboard-detection-port") + 1], "0")
+
+    def test_commands_resolve_pipeline_scripts(self):
+        commands = dict(pi_setup.commands(self.args("bench"), {
+            "camera-lane": 30001, "camera-yolo": 30002, "lane": 30003,
+            "yolo": 30004, "lidar": 30005, "ego": 30006, "odometry": 30007,
+        }))
+        for name, command in commands.items():
+            with self.subTest(name=name):
+                self.assertTrue(Path(command[2]).is_file())
 
     def test_stop_processes_terminates_running_children(self):
         process = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])

@@ -18,7 +18,9 @@ from pathlib import Path
 
 import cv2
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "camera"))
+sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "debug_stream"))
 import ml_camera_harness as ml  # noqa: E402
 from debug_stream import DebugPublisher  # noqa: E402
 

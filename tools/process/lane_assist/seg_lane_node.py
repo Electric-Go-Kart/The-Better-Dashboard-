@@ -24,7 +24,9 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # ml_camera_harness lives in tools/
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "camera"))
+sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "debug_stream"))
 
 SRC_COLORS = {"line": (0, 255, 255), "line+": (0, 165, 255), "road": (255, 120, 0)}
 

@@ -1,10 +1,17 @@
-# Experimental emergency braking and following
+# Emergency-braking and following workflow
 
 Lidar is the primary sensor. It finds, tracks and predicts everything in front of the kart and decides when to
 slow, follow or emergency-brake. YOLO-FastestV2 only says *what* a lidar track is (person / bike / vehicle), which
 changes how far the planner assumes it may move. The lane node (TwinLiteNet) supplies the lane geometry: the kart
 keeps steering with pure pursuit, and the planner uses the lane to decide which objects are in the kart's path and
 to nudge a few cm away from things beside it.
+
+> **Scope:** This workflow is for CARLA simulation, dashboard display, and
+> stationary test-bench work only. It is not safety-validated and must not be
+> used to test actuators on a moving kart.
+
+Run `eb_*` commands from this directory. Commands beginning with `process/` or
+`ingest/` are run from the `tools/` directory.
 
 | File | Role | Venv |
 |---|---|---|
@@ -40,7 +47,7 @@ about 3 m ahead also hits. Those are limits of the kart's braking, not of the lo
 Three terminals, in this order:
 
     # 1 (.venv-ml)  lane geometry
-    python ../experimental_lane_assist/seg_lane_node.py --no-display --device cuda
+    python ../lane_assist/seg_lane_node.py --no-display --device cuda
     # 2 (.venv-ml)  classes
     python eb_vision_node.py --device cuda
     # 3 (.venv-carla)
@@ -82,7 +89,7 @@ The planner still runs on the desktop (it is cheap numpy), so this tests what is
 TwinLiteNet speed and the effect of their delay on driving.
 
     # Pi (use the ncnn backend; copy the .param/.bin files)
-    python ../experimental_lane_assist/seg_lane_node.py --no-display --backend ncnn --seg-param s.param --seg-bin s.bin \
+    python ../lane_assist/seg_lane_node.py --no-display --backend ncnn --seg-param s.param --seg-bin s.bin \
         --state-udp DESKTOP_IP:5604
     python eb_vision_node.py --backend ncnn --yolo-param y.param --yolo-bin y.bin --out-host DESKTOP_IP
     # desktop
@@ -92,7 +99,7 @@ Use a wired link (Wi-Fi jitter would be blamed on the Pi), and check the Pi's `m
 `lane_age` / camera-box timing in `drive.csv`. Compare the same scenario with `--pi-host` unset (desktop GPU) to
 see what the Pi's slower inference costs. The lidar never leaves the desktop: the planner reads it in-process, so
 lidar braking is unaffected by the Pi, and `--no-vision` or killing the vision node shows the lidar-only fallback.
-This older `eb_drive.py --pi-host` path does **not** run the planner on the Pi. For the full experimental split,
+This older `eb_drive.py --pi-host` path does **not** run the planner on the Pi. For the full split,
 use the separate scripts below.
 
 ## Pi bench test with the real lidar and camera (no CARLA)
@@ -115,7 +122,7 @@ Python interpreter.
 
 Start the sensor bridge, lane and YOLO models, and planner in one terminal on the model Pi:
 
-    uv run python experimental_emergency_braking_following/pi_setup.py bench \
+    uv run python process/emergency_braking_following/pi_setup.py bench \
         --dashboard-host DASHBOARD_IP \
         --seg-param twinlite_opt/out/nano_384x640.ncnn.param \
         --seg-bin twinlite_opt/out/nano_384x640.ncnn.bin \
@@ -165,7 +172,7 @@ sends the camera and lidar feeds to the dashboard on UDP 5600 and 5601. `pi_setu
 dashboard uses those tracks for the person/vehicle icons, not CARLA ground truth. Copy `tools/` to the Pi, then run it in
 a fourth terminal after the lane node, `eb_vision_node.py` and `pi_planner.py --desktop-host DESKTOP_IP`:
 
-    python experimental_emergency_braking_following/pi_sensor_bridge.py --camera 0 --speed 0 \
+    python ingest/camera/real/pi_sensor_bridge.py --camera 0 --speed 0 \
         --dashboard-host DASHBOARD_IP \
         --wheelbase 1.0 --max-steer-deg 25 --kart-width 1.1 --front-m 0.8 --rear-m 0.8
 
@@ -188,7 +195,7 @@ normal Pi-local camera/ML traffic and planner debug feed continue as before. Deb
 are limited to 5 Hz. The separate planner feed still needs desktop UDP 5609. Use a trusted network:
 the debug protocol has no authentication or encryption and supports one viewer at a time.
 
-## Full CARLA / Pi split (experimental)
+## Full CARLA / Pi split
 
 The desktop runs CARLA, the dashboard and `carla_split.py`. The Pi runs the lane and YOLO nodes and
 `pi_planner.py`: lidar clustering/tracking, class fusion, speed planning and steering all happen on the Pi.
@@ -197,15 +204,16 @@ Pi's recommendations in the existing `eb_view.py` viewer. The normal dashboard t
 provide speed, camera and lidar, but must not publish its ground-truth detections at the same time.
 
 **Simulation only.** No Pi process in this split opens CAN or controls an actuator. The CARLA bridge invokes
-`VehicleControl` only on the simulated hero. This is experimental demo code, not a safety system. CARLA
-autopilot is not a safety guarantee, and has not been validated as a safe fallback here.
+`VehicleControl` only on the simulated hero. This is demo code, not a safety system. CARLA autopilot is not a
+safety guarantee and has not been validated as a safe fallback here.
 
 ### Prepare
 
 1. Connect the Pi and desktop over a trusted wired LAN; find their actual addresses. UDP has no authentication
    or encryption: do not expose these ports to an untrusted network.
-2. Copy the updated `tools` tree to the Pi. This includes the root-level `stl27l_decoder.py` shared by
-   `fusion-ml.py` and `pi_sensor_bridge.py`; do not copy only either script. For example, from the project root
+2. Copy the updated `tools` tree to the Pi. This includes
+   `ingest/lidar/real/stl27l_decoder.py`, shared by `fusion-ml.py` and
+   `pi_sensor_bridge.py`; do not copy only either script. For example, from the project root
    (without replacing Pi model files):
 
        rsync -av --exclude='.venv*' --exclude='__pycache__/' --exclude='twinlite_ncnn/out/' \
@@ -223,12 +231,12 @@ autopilot is not a safety guarantee, and has not been validated as a safe fallba
    The standard CARLA `manual_control.py` may spawn its own hero and may not support attaching without changes.
    For shadow mode, you can instead start it first and let the split attach to the hero it spawned. Do not run
    two clients that both write controls to the same hero.
-4. Start the dashboard and its existing **virtual CAN** setup as described in [tools/README.md](../README.md).
+4. Start the dashboard and its existing **virtual CAN** setup as described in [tools/README.md](../../README.md).
    On the desktop, run the usual telemetry bridge with detections disabled, so ground-truth objects do not
    overwrite Pi detections:
 
-       cd /home/joshua/Desktop/gokart/dashboard/The-Better-Dashboard-
-       tools/.venv-carla/bin/python tools/carla_vesc_bridge.py --iface vcan0 --no-detections \
+       cd /path/to/The-Better-Dashboard-
+       tools/.venv-carla/bin/python tools/ingest/simulated/carla/carla_vesc_bridge.py --iface vcan0 --no-detections \
            --lidar-x 1.0 --lidar-z 0.5 --cam-width 640 --cam-height 360 --cam-fov 70.4
 
    This telemetry bridge attaches its own camera/lidar for the dashboard; the split attaches separate sensors
@@ -240,20 +248,20 @@ Use three terminals and replace `DESKTOP_IP` with its actual value. `uv run` use
 environment:
 
     cd ~/gokart-tools
-    uv run python experimental_lane_assist/seg_lane_node.py --backend ncnn --no-display --latest-frame \
+    uv run python process/lane_assist/seg_lane_node.py --backend ncnn --no-display --latest-frame \
         --seg-param twinlite_opt/out/nano_384x640.ncnn.param --seg-bin twinlite_opt/out/nano_384x640.ncnn.bin \
         --seg-width 640 --seg-height 384 --seg-letterbox \
         --cam-width 640 --cam-height 360 --cam-fov 70.4 --cam-x 0.8 --cam-height-m 1.5 \
         --state-udp 127.0.0.1:5604
 
     cd ~/gokart-tools
-    uv run python experimental_emergency_braking_following/eb_vision_node.py --backend ncnn --latest-frame \
+    uv run python process/emergency_braking_following/eb_vision_node.py --backend ncnn --latest-frame \
         --yolo-repo yolo_opt \
         --yolo-param yolo_opt/yolo-fastestv2-opt.param \
         --yolo-bin yolo_opt/yolo-fastestv2-opt.bin --yolo-out 794,796
 
     cd ~/gokart-tools
-    uv run python experimental_emergency_braking_following/pi_planner.py --desktop-host DESKTOP_IP
+    uv run python process/emergency_braking_following/pi_planner.py --desktop-host DESKTOP_IP
 
 `--latest-frame` drains queued camera datagrams before inference; it reduces backlog but does not prove that
 the selected frame is current. The lane node's camera geometry must match the CARLA split's `--cam-*` values.
@@ -264,13 +272,11 @@ the resulting masks. Without `--seg-letterbox`, the previous stretched preproces
 
 In another desktop terminal, after the hero and Pi processes are running:
 
-    cd /home/joshua/Desktop/gokart/dashboard/The-Better-Dashboard-
-    tools/.venv-carla/bin/python tools/experimental_emergency_braking_following/carla_split.py \
+    cd /path/to/The-Better-Dashboard-
+    tools/.venv-carla/bin/python tools/process/emergency_braking_following/carla_split.py \
         --pi-host PI_IP --mode shadow --duration 600 --scenario none
 
-scp /home/joshua/Desktop/gokart/dashboard/The-Better-Dashboard-/tools/test_lidar_sensor.py user@pi-4-test:~/gokart-tools/
-    cd /home/joshua/Desktop/gokart/dashboard/The-Better-Dashboard-
-    .venv-ml/bin/python tools/experimental_emergency_braking_following/eb_view.py
+    tools/.venv-ml/bin/python tools/process/emergency_braking_following/eb_view.py
 
 Shadow mode never changes the hero's steering, pedals or autopilot, including on exit. The viewer shows the
 Pi's recommended steering, throttle and brake, tracks, lane, planner state and locally measured debug-link age.

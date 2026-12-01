@@ -3,15 +3,14 @@
 
 Scans come from the CARLA bridge (UDP, default 5601) or from a built-in synthetic scene (--synthetic,
 no CARLA needed). Each scan is re-encoded into real 47-byte STL-27L packets (range noise, min/max range,
-CRC) and piped into tools/lidar_harness_cli (C++), which runs the production Backend/stl27lreader.cpp and
+CRC) and piped into the lidar_harness_cli (C++), which runs the production Backend/stl27lreader.cpp and
 Backend/lidarpipeline.cpp. The harness draws the result top-down and scores it against CARLA ground truth.
 
     # build the C++ driver once (needs Qt Core + SerialPort)
-    cmake -S tools -B build/lidar_harness -G Ninja -DCMAKE_PREFIX_PATH=<Qt>/gcc_64 && cmake --build build/lidar_harness
-
-    python lidar_harness.py --synthetic                 # develop without CARLA
-    python lidar_harness.py                             # live: carla_vesc_bridge.py running, UDP 5601 + 5602
-    python lidar_harness.py --synthetic --no-display --score   # headless pass/fail, exit code 1 on failure
+    cmake -S tools/visualization/lidar -B build/tools/lidar_harness -G Ninja -DCMAKE_PREFIX_PATH=<Qt>/gcc_64 && cmake --build build/tools/lidar_harness
+    python tools/visualization/lidar/lidar_harness.py --synthetic                 # develop without CARLA
+    python tools/visualization/lidar/lidar_harness.py                             # live: CARLA bridge running, UDP 5601 + 5602
+    python tools/visualization/lidar/lidar_harness.py --synthetic --no-display --score   # headless pass/fail, exit code 1 on failure
 
 Camera fusion (spec 4.5 steps 3 and 5): boxes are turned into bearing wedges and matched to lidar clusters
 inside the C++ pipeline. Box sources: --boxes gt (CARLA ground truth projected through the camera model,
@@ -36,7 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[3]
 RAYS = 2160                  # 21600 points/s at 10 Hz
 STEP_DEG = 360.0 / RAYS
 PKT_POINTS = 12
@@ -309,7 +308,8 @@ class YoloBoxes:
         import importlib.util
         import cv2
         self.cv2, self.cam = cv2, cam
-        spec = importlib.util.spec_from_file_location("ml_camera_harness", Path(__file__).with_name("ml_camera_harness.py"))
+        camera_harness = Path(__file__).resolve().parents[1] / "camera" / "ml_camera_harness.py"
+        spec = importlib.util.spec_from_file_location("ml_camera_harness", camera_harness)
         self.ml = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.ml)
         ns = argparse.Namespace(yolo_repo=str(self.ml.MODELS_DIR / "yolo/Yolo-FastestV2"), yolo_pth=args.yolo_pth,
@@ -598,7 +598,7 @@ class LiveSource:
 def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--synthetic", action="store_true", help="built-in moving scene instead of CARLA")
-    ap.add_argument("--cli", default=os.environ.get("LIDAR_HARNESS_CLI", str(ROOT / "build/lidar_harness/lidarHarnessCli")))
+    ap.add_argument("--cli", default=os.environ.get("LIDAR_HARNESS_CLI", str(ROOT / "build/tools/lidar_harness/lidarHarnessCli")))
     ap.add_argument("--geometry", default=str(ROOT / "UI/Dashboard/dashboard/KartGeometry.js"))
     ap.add_argument("--lidar-port", type=int, default=5601)
     ap.add_argument("--det-port", type=int, default=5602, help="bridge ground-truth objects")

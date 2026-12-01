@@ -1,13 +1,18 @@
+import sys
 import socket
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import cv2
 import numpy as np
 
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
+
 from debug_stream import DebugPublisher, LEASE_SECONDS, REQUEST, STOP
-from experimental_lane_assist.seg_lane_node import encode_debug_image
+from seg_lane_node import encode_debug_image
 
 
 class DebugStreamTest(unittest.TestCase):

@@ -20,7 +20,8 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "simulated" / "carla"))
 import carla  # noqa: E402
 from carla_vesc_bridge import CameraStreamer, OdomStreamer, attach_camera, read_carla  # noqa: E402
 from lane_controllers import make_controller  # noqa: E402

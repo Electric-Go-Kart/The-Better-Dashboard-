@@ -36,17 +36,21 @@ dashboard or the real-kart sensor pipeline. The canonical ports, payloads,
 configuration, and producer differences are documented in
 [docs/data-interfaces.md](docs/data-interfaces.md).
 
+Lane-assist and emergency-braking tools are for CARLA, dashboard display, and
+stationary test-bench work only. They are not safety-validated and must not be
+used to test actuators on a moving kart.
+
 ## Project map
 
 - `main.cpp`, `Backend/`, `UI/Dashboard/`: active Qt application.
-- `tools/carla_vesc_bridge.py`: CARLA-to-dashboard test bridge.
-- `tools/`: sensor, ML, and test utilities; some subprojects are experimental.
+- `tools/`: ingest, processing, and visualization pipeline; start at [tools/README.md](tools/README.md).
+- `tests/`: C++ backend and UI test targets.
 - `deploy/`: CAN startup script and systemd service.
 - `models/`: model conversion/evaluation utilities and selected model artifacts.
 
 ## Guides
 
-- [CARLA and sensor tooling](tools/README.md)
+- [Tools pipeline and workflows](tools/README.md)
 - [CAN deployment and network setup](docs/boot2qt-can-deployment.md)
 - [What The Kart Sees behavior and design](docs/what-the-kart-sees-spec.md)
 - [ML integration notes](docs/ml-integration-spec.md)

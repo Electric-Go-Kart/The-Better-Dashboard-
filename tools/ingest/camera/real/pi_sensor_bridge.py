@@ -24,7 +24,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+TOOLS_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "lidar" / "real"))
 from stl27l_decoder import STL27LPacketDecoder  # noqa: E402
 
 

@@ -1,4 +1,4 @@
-"""Helpers for the experimental CARLA/Pi split; no vehicle I/O."""
+"""Helpers for the CARLA/Pi split; no vehicle I/O."""
 import math
 import time
 import uuid

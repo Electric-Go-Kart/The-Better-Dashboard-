@@ -7,13 +7,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-TOOLS = Path(__file__).resolve().parent
-sys.path.insert(0, str(TOOLS))
+TOOLS_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from stl27l_decoder import STL27LPacketDecoder, crc8
 
 
-BRIDGE_PATH = TOOLS / "experimental_emergency_braking_following" / "pi_sensor_bridge.py"
+BRIDGE_PATH = TOOLS_ROOT / "ingest" / "camera" / "real" / "pi_sensor_bridge.py"
 spec = importlib.util.spec_from_file_location("pi_sensor_bridge", BRIDGE_PATH)
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
@@ -48,7 +48,8 @@ class STL27LPacketDecoderTests(unittest.TestCase):
         self.assertEqual(decoded[0].distances_mm, tuple(range(12)))
 
     def test_fusion_forward_range_distance_boundaries_and_point_limit(self):
-        fusion_spec = importlib.util.spec_from_file_location("fusion_ml", TOOLS / "fusion-ml.py")
+        fusion_path = TOOLS_ROOT / "process" / "sensor_fusion" / "fusion-ml.py"
+        fusion_spec = importlib.util.spec_from_file_location("fusion_ml", fusion_path)
         fusion = importlib.util.module_from_spec(fusion_spec)
         fusion_spec.loader.exec_module(fusion)
 

@@ -6,7 +6,7 @@
 
 class DetectionModel;
 
-// Receives one JSON datagram per tick from tools/carla_vesc_bridge.py:
+// Receives one JSON datagram per tick from tools/ingest/simulated/carla/carla_vesc_bridge.py:
 // {"objects":[{"id":1,"class":"person","x":7.0,"y":-2.0,"d":7.3,"src":"fused","vx":0.0,"vy":0.0}]}
 // x is metres forward of the lidar, y metres to the right.
 class DetectionFeed : public QObject

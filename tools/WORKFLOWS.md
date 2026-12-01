@@ -1,12 +1,19 @@
-# Running the dashboard with CARLA
+# Tools workflow runbook
 
 For the repository overview, active application paths, and canonical feed
 ports/payloads, see the [project README](../README.md) and
 [dashboard data-interface reference](../docs/data-interfaces.md).
 
-## Experimental real-sensor observation
+> **Scope:** These workflows are for CARLA simulation, dashboard integration,
+> and stationary test-bench work only. Do not use the lane-assist or
+> emergency-braking outputs to test actuators on a moving kart.
 
-`fusion-ml.py` opens one USB camera and runs the existing TwinLiteNet and YOLO
+Run commands from the `tools/` directory unless a section says otherwise.
+
+## Real-sensor observation
+
+[`process/sensor_fusion/fusion-ml.py`](process/sensor_fusion/fusion-ml.py)
+opens one USB camera and runs the existing TwinLiteNet and YOLO
 models on the same 640x360 frame, then uses the lane estimator and `eb_core`
 to associate YOLO boxes with STL-27L tracks. It does not launch the separate
 nodes or send actuator commands. This is experimental observation software,
@@ -18,10 +25,10 @@ model files under `~/gokart-tools`, plus `pyserial` and (for CAN) `python-can`:
 ```bash
 cd ~/gokart-tools
 # Stationary bench only; sends LiDAR and detections to the Mac or dashboard Pi.
-python fusion-ml.py --dashboard-host RECEIVER_IP --snapshot-every 30
+python process/sensor_fusion/fusion-ml.py --dashboard-host RECEIVER_IP --snapshot-every 30
 
-# Later, for moving observation with a configured SocketCAN interface:
-python fusion-ml.py --can can0 --dashboard-host RECEIVER_IP
+# Optional CAN telemetry observation:
+python process/sensor_fusion/fusion-ml.py --can can0 --dashboard-host RECEIVER_IP
 ```
 
 Omit `--dashboard-host` to record locally without transmitting; use `--max-frames 60`
@@ -61,7 +68,7 @@ does not guarantee synchronized sensor data. Check the console's ages and
 `box_match` status; a quiet or stale feed is not proof of a clear path.
 
 CARLA drives the dashboard through a virtual CAN bus (`vcan0`). The bridge
-([carla_vesc_bridge.py](./carla_vesc_bridge.py)) sends VESC-style status frames
+([carla_vesc_bridge.py](ingest/simulated/carla/carla_vesc_bridge.py)) sends VESC-style status frames
 for the left (ID 1) and right (ID 2) motors, and the dashboard reads them as if
 they came from real VESC controllers.
 
@@ -72,8 +79,10 @@ they came from real VESC controllers.
 cd tools
 uv venv --python 3.12 .venv-carla
 source .venv-carla/bin/activate
+# Point this to the CARLA 0.9.16 Python 3.12 wheel for your installation.
+export CARLA_WHEEL=/path/to/carla-0.9.16-cp312-cp312-linux_x86_64.whl
 uv pip install python-can pygame numpy \
-  /media/joshua/SamsungSSD/carla-ue4/carla/PythonAPI/carla/dist/carla-0.9.16-cp312-cp312-linux_x86_64.whl
+  "$CARLA_WHEEL"
 
 # Optional: CAN debugging tools
 sudo apt install can-utils
@@ -92,22 +101,26 @@ sudo ip link set up vcan0
 **Terminal 1: CARLA server.** Wait for the map to finish loading.
 
 ```bash
-cd /media/joshua/SamsungSSD/carla-ue4/carla/Dist/CARLA_Release
+export CARLA_ROOT=/path/to/CARLA_0.9.16
+cd "$CARLA_ROOT/Dist/CARLA_Release"
 ./CarlaUE4.sh -quality-level=Low -windowed -ResX=1280 -ResY=720
 ```
 
 **Terminal 2: drive the car** (spawns the `hero` vehicle; drive with W/A/S/D).
 
 ```bash
-source ~/Desktop/gokart/dashboard/The-Better-Dashboard-/tools/.venv-carla/bin/activate
-python /media/joshua/SamsungSSD/carla-ue4/carla/PythonAPI/examples/manual_control.py
+export CARLA_ROOT=/path/to/CARLA_0.9.16
+cd /path/to/The-Better-Dashboard-/tools
+source .venv-carla/bin/activate
+python "$CARLA_ROOT/PythonAPI/examples/manual_control.py"
 ```
 
 **Terminal 3: CARLA to CAN bridge.**
 
 ```bash
-source ~/Desktop/gokart/dashboard/The-Better-Dashboard-/tools/.venv-carla/bin/activate
-python ~/Desktop/gokart/dashboard/The-Better-Dashboard-/tools/carla_vesc_bridge.py --iface vcan0
+cd /path/to/The-Better-Dashboard-/tools
+source .venv-carla/bin/activate
+python ingest/simulated/carla/carla_vesc_bridge.py --iface vcan0
 ```
 
 **Dashboard:** run `appQMLCDash` from Qt Creator (Projects > Run > Environment):
@@ -152,7 +165,7 @@ Leave `DASH_CAN_TEST_MODE` and `DASH_UI_SWEEP_TEST` unset. Both replace the live
 
 ## Bridge options
 
-`python carla_vesc_bridge.py --help` lists them all. The main ones:
+`python ingest/simulated/carla/carla_vesc_bridge.py --help` lists them all. The main ones:
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -175,7 +188,7 @@ Leave `DASH_CAN_TEST_MODE` and `DASH_UI_SWEEP_TEST` unset. Both replace the live
 
 ## ML camera harness (YOLO-FastestV2 + TwinLiteNet on CARLA frames)
 
-[ml_camera_harness.py](./ml_camera_harness.py) is a standalone desktop check of YOLO-FastestV2 and
+[ml_camera_harness.py](visualization/camera/ml_camera_harness.py) is a standalone desktop check of YOLO-FastestV2 and
 TwinLiteNet before they go into the dash (see [docs/ml-integration-spec.md](../docs/ml-integration-spec.md)).
 It reads the bridge's camera JPEG stream (or a folder of images), runs either or both models, and shows boxes
 (person, vehicle, bike, pole/barrier), the drivable area (green) and lane lines (red). It does not touch the dash.
@@ -200,10 +213,10 @@ Run (CARLA + bridge as above). The bridge default of 320x180 is too small for th
 that still fits one UDP datagram (JPEG under 65000 bytes):
 
 ```bash
-python carla_vesc_bridge.py --iface vcan0 --cam-width 640 --cam-height 360 --cam-fov 70.4 --cam-quality 70 --cam-fps 10
-python ml_camera_harness.py --backend torch
+python ingest/simulated/carla/carla_vesc_bridge.py --iface vcan0 --cam-width 640 --cam-height 360 --cam-fov 70.4 --cam-quality 70 --cam-fps 10
+python visualization/camera/ml_camera_harness.py --backend torch
 # later, converted models:
-python ml_camera_harness.py --backend ncnn \
+python visualization/camera/ml_camera_harness.py --backend ncnn \
     --yolo-param yolo-fastestv2.param --yolo-bin yolo-fastestv2.bin \
     --seg-param twinlitenet_nano_int8.param --seg-bin twinlitenet_nano_int8.bin
 ```
@@ -212,12 +225,12 @@ python ml_camera_harness.py --backend ncnn \
 - `--no-yolo` / `--no-seg` skip a model. For `ncnn`, a model is skipped when its files are not given.
 - `--folder DIR [--loop]` replays saved images (repeatable runs, torch vs NCNN comparison). `--save-dir DIR` writes annotated frames. `--no-display` is headless and only prints per-frame timings.
 - `--camera 0` reads directly from a USB webcam with OpenCV instead of UDP. It is also available in
-  `experimental_lane_assist/seg_lane_node.py` and `experimental_emergency_braking_following/eb_vision_node.py`.
+  `process/lane_assist/seg_lane_node.py` and `process/emergency_braking_following/eb_vision_node.py`.
   Run one process per camera for now; multiple processes may not be able to open the same webcam.
   For example, from `tools/`, with the exported Nano model:
 
   ```bash
-  python ml_camera_harness.py --backend ncnn --camera 0 --no-yolo --no-display \
+  python visualization/camera/ml_camera_harness.py --backend ncnn --camera 0 --no-yolo --no-display \
     --seg-param twinlite_ncnn/out/nano_384x640.ncnn.param \
     --seg-bin twinlite_ncnn/out/nano_384x640.ncnn.bin --seg-width 640 --seg-height 384
   ```
@@ -273,15 +286,16 @@ Notes and caveats:
 ## Physical STL-27L serial test
 
 On the Pi, stop any other program using the lidar port, then run
-`python3 test_lidar_sensor.py /dev/ttyUSB0` (replace the device with the actual
-serial port). The standalone Linux test uses the dashboard reader's 921600 baud,
+`python3 ingest/lidar/real/test_lidar_sensor.py /dev/ttyUSB0` from the tools
+directory (replace the device with the actual serial port). The standalone
+Linux test uses the dashboard reader's 921600 baud,
 8N1 settings and reports valid packets, CRC errors and nonzero distance returns
 for 10 seconds. Use `--seconds 20` to change the duration. A passing test
 confirms serial data and nonzero distances, not calibration or safety behavior.
 
 ## Lidar harness (real STL-27L parser + lidar pipeline on CARLA scans)
 
-[lidar_harness.py](./lidar_harness.py) drives the production lidar code from the CARLA bridge and shows what it detects.
+[lidar_harness.py](visualization/lidar/lidar_harness.py) drives the production lidar code from the CARLA bridge and shows what it detects.
 It does not touch the dash. Data path:
 
 ```
@@ -296,16 +310,16 @@ CARLA scan (UDP 5601)  or  --synthetic scene
 Build the C++ driver once (needs Qt Core + SerialPort only, not the whole dash):
 
 ```bash
-cmake -S tools -B build/lidar_harness -G Ninja -DCMAKE_PREFIX_PATH=$HOME/Qt/6.x.y/gcc_64
-cmake --build build/lidar_harness      # if the compiler fails with missing std headers, add -j1
+cmake -S visualization/lidar -B ../build/tools/lidar_harness -G Ninja -DCMAKE_PREFIX_PATH=$HOME/Qt/6.x.y/gcc_64
+cmake --build ../build/tools/lidar_harness      # if the compiler fails with missing std headers, add -j1
 ```
 
 Run (python env needs numpy and opencv-python, e.g. `.venv-ml`):
 
 ```bash
-python lidar_harness.py --synthetic                          # no CARLA: moving person, cars, pole, cone, wall
-python lidar_harness.py                                      # live: bridge running with its lidar + detection streams
-python lidar_harness.py --synthetic --no-display --score     # headless, exit code 1 if thresholds fail
+python visualization/lidar/lidar_harness.py --synthetic                          # no CARLA: moving person, cars, pole, cone, wall
+python visualization/lidar/lidar_harness.py                                      # live: bridge running with its lidar + detection streams
+python visualization/lidar/lidar_harness.py --synthetic --no-display --score     # headless, exit code 1 if thresholds fail
 ```
 
 - Live mode binds UDP 5601 (scans) and 5602 (ground truth), shared with the dash. Close the dash or move the bridge
@@ -335,10 +349,12 @@ Caveats:
 - CARLA ground truth has no occlusion information, so objects hidden behind others count as misses in live mode. The synthetic scene counts only objects with at least 3 ray hits.
 - CARLA delivers partial rotations per tick; the harness merges the last 0.25 s of returns into one revolution, which a real STL-27L does not need.
 
-## Lane assist (experimental)
+## Lane assist
 
-The TwinLiteNet lane node and the closed-loop CARLA driver live in [experimental_lane_assist/](./experimental_lane_assist/README.md).
+The TwinLiteNet lane node and CARLA-only driver live in
+[process/lane_assist/](process/lane_assist/README.md).
 
-## Emergency braking and following (experimental)
+## Emergency braking and following
 
-Lidar-first braking/following with YOLO classes and the lane node's geometry: [experimental_emergency_braking_following/](./experimental_emergency_braking_following/README.md).
+LiDAR-first braking/following with YOLO classes and the lane node's geometry:
+[process/emergency_braking_following/](process/emergency_braking_following/README.md).
