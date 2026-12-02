@@ -107,15 +107,19 @@ class FusionTests(unittest.TestCase):
             def __init__(self, args):
                 pass
 
-            def infer(self, frame):
+            def infer(self, frame, timings=None):
                 time.sleep(0.05)
+                if timings is not None:
+                    timings.update(seg_preprocess=0.001, seg_ncnn_extract=0.048, seg_postprocess=0.001)
                 return np.zeros((360, 640), dtype=np.uint8), np.zeros((360, 640), dtype=np.uint8)
 
         class Yolo:
             def __init__(self, args):
                 pass
 
-            def infer(self, frame):
+            def infer(self, frame, timings=None):
+                if timings is not None:
+                    timings.update(yolo_preprocess=0.0001, yolo_ncnn_extract=0.0001, yolo_postprocess=0.0001)
                 return [(0.8, 0, 300, 100, 40, 100)]
 
         class Estimator:
@@ -126,14 +130,18 @@ class FusionTests(unittest.TestCase):
                 return {"valid": True, "offset": 0.0, "heading": 0.0, "curv": 0.0, "conf": 1.0}
 
         with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as lidar_sock, \
-                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as objects_sock:
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as objects_sock, \
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as latency_sock:
             lidar_sock.bind(("127.0.0.1", 0))
             objects_sock.bind(("127.0.0.1", 0))
+            latency_sock.bind(("127.0.0.1", 0))
             lidar_sock.settimeout(1)
             objects_sock.settimeout(1)
+            latency_sock.settimeout(1)
             argv = ["fusion-ml.py", "--max-frames", "5", "--run-dir", directory,
                     "--dashboard-host", "127.0.0.1", "--lidar-port", str(lidar_sock.getsockname()[1]),
-                    "--detection-port", str(objects_sock.getsockname()[1])]
+                    "--detection-port", str(objects_sock.getsockname()[1]),
+                    "--latency-port", str(latency_sock.getsockname()[1])]
             with mock.patch.object(sys, "argv", argv), \
                     mock.patch.dict(sys.modules, {"serial": types.SimpleNamespace(Serial=Serial)}), \
                     mock.patch.object(fusion.cv2, "VideoCapture", return_value=Camera()), \
@@ -151,7 +159,45 @@ class FusionTests(unittest.TestCase):
             self.assertTrue(any(obj["class"] == "person" and obj["src"] == "fused"
                                 for record in records for obj in record["objects"]))
             self.assertEqual(len(lidar_sock.recv(65535)) % 4, 0)
-            self.assertIn("objects", json.loads(objects_sock.recv(65535)))
+            detection = json.loads(objects_sock.recv(65535))
+            latency = json.loads(latency_sock.recv(65535))
+            self.assertIn("objects", detection)
+            self.assertEqual(detection["latency_id"], {"session": latency["session"], "seq": latency["seq"]})
+            stages = {s["name"]: s for s in latency["stages"]}
+            self.assertIn("Segmentation", stages)
+            self.assertIn("YOLO", stages)
+            self.assertIn("Fusion", stages)
+            self.assertEqual(stages["Segmentation"]["details_ms"]["ncnn_extract"], 48)
+            self.assertAlmostEqual(stages["YOLO"]["details_ms"]["preprocess"], 0.1)
+            self.assertEqual(stages["Segmentation"]["end_ms"], stages["YOLO"]["start_ms"])
+            self.assertTrue(all(0 <= s["start_ms"] <= s["end_ms"] <= latency["producer_ms"]
+                                for s in stages.values()))
+
+        with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as objects_sock:
+            objects_sock.bind(("127.0.0.1", 0))
+            objects_sock.settimeout(1)
+            argv = ["fusion-ml.py", "--max-frames", "2", "--run-dir", directory,
+                    "--dashboard-host", "127.0.0.1", "--detection-port", str(objects_sock.getsockname()[1])]
+            with mock.patch.object(sys, "argv", argv), \
+                    mock.patch.dict(sys.modules, {"serial": types.SimpleNamespace(Serial=Serial)}), \
+                    mock.patch.object(fusion.cv2, "VideoCapture", return_value=Camera()), \
+                    mock.patch.object(fusion.ml, "SegNcnn", Seg), \
+                    mock.patch.object(fusion.ml, "YoloNcnn", Yolo), \
+                    mock.patch.object(fusion.lane_node, "LaneEstimator", Estimator), \
+                    mock.patch.object(fusion, "start_latency_publisher", return_value=None):
+                fusion.main()
+            detection = json.loads(objects_sock.recv(65535))
+            self.assertIn("objects", detection)
+            self.assertNotIn("latency_id", detection)
+            records = list(Path(directory).glob("*/fusion.jsonl"))[0].read_text().splitlines()
+            self.assertEqual(len(records), 2)
+
+    def test_optional_latency_publisher_failure_is_nonfatal(self):
+        from optional_debug import start_latency_publisher
+        with mock.patch("optional_debug.Path.is_file", return_value=False), \
+                mock.patch("sys.stderr") as stderr:
+            self.assertIsNone(start_latency_publisher("127.0.0.1", 5630))
+            self.assertIn("Latency telemetry disabled", "".join(call.args[0] for call in stderr.write.call_args_list))
 
 
 if __name__ == "__main__":

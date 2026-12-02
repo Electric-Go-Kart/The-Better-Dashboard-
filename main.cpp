@@ -15,6 +15,9 @@
 #include "Backend/stl27lreader.h"
 #include "Backend/detectionmodel.h"
 #include "Backend/detectionfeed.h"
+#include "Backend/latencyfeed.h"
+
+#include <cmath>
 
 int main(int argc, char *argv[])
 {
@@ -153,6 +156,31 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("detectionModel", &detectionModel);
 
     DetectionFeed detectionFeed(&detectionModel);
+    bool yellowOk = false, redOk = false;
+    const double yellow = qEnvironmentVariable("DASH_LATENCY_YELLOW_MS", "100").toDouble(&yellowOk);
+    const double red = qEnvironmentVariable("DASH_LATENCY_RED_MS", "200").toDouble(&redOk);
+    const bool thresholdsValid = yellowOk && redOk && std::isfinite(yellow)
+                                 && std::isfinite(red) && yellow > 0 && red > yellow;
+    if (!thresholdsValid)
+        qWarning() << "Invalid latency thresholds; using 100/200 ms";
+    LatencyFeed latencyFeed(qEnvironmentVariable("DASH_LATENCY_CLOCK_SYNCED") == "1",
+                            thresholdsValid ? yellow : 100, thresholdsValid ? red : 200);
+    QObject::connect(&detectionFeed, &DetectionFeed::detectionApplied,
+                     &latencyFeed, &LatencyFeed::detectionApplied);
+    QHostAddress latencyBindAddress;
+    const QString latencyBindText = qEnvironmentVariable("DASH_LATENCY_BIND", sensorBindAddressText);
+    if (latencyBindAddress.setAddress(latencyBindText)) {
+        bool portOk = false;
+        const QString portText = qEnvironmentVariable("DASH_LATENCY_PORT", "5630");
+        const uint port = portText.toUInt(&portOk);
+        if (portOk && port > 0 && port <= 65535)
+            latencyFeed.listen(quint16(port), latencyBindAddress);
+        else
+            qWarning() << "Invalid DASH_LATENCY_PORT; latency receiver disabled:" << portText;
+    } else {
+        qWarning() << "Invalid DASH_LATENCY_BIND; latency receiver disabled:" << latencyBindText;
+    }
+    engine.rootContext()->setContextProperty("latencyFeed", &latencyFeed);
     QHostAddress detectionBindAddress;
     if (!detectionBindAddress.setAddress(qEnvironmentVariable("DASH_DETECTION_BIND", sensorBindAddressText))) {
         qCritical() << "Invalid DASH_DETECTION_BIND address";

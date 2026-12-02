@@ -26,6 +26,8 @@ qt_add_qml_module(appQMLCDash
             Backend/stl27lreader.h Backend/stl27lreader.cpp
             Backend/detectionmodel.h Backend/detectionmodel.cpp
             Backend/detectionfeed.h Backend/detectionfeed.cpp
+            Backend/latencyprotocol.h
+            Backend/latencyfeed.h Backend/latencyfeed.cpp
             Backend/dashboardcontroller.h Backend/dashboardcontroller.cpp
             Backend/drivestatemanager.h Backend/drivestatemanager.cpp
             Backend/motordataprocessor.h Backend/motordataprocessor.cpp
@@ -36,6 +38,7 @@ qt_add_qml_module(appQMLCDash
             UI/Dashboard/MlDebugWindow.qml
             UI/Dashboard/VehicleExplorerPage.qml
             UI/Dashboard/WhatTheKartSeesPage.qml
+            UI/Dashboard/LatencyPanel.qml
             UI/Dashboard/DetectionIcon.qml
             UI/Dashboard/dashboard/BatteryGauge.ui.qml
             UI/Dashboard/dashboard/CurrentDraw.ui.qml

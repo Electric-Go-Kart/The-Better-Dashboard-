@@ -60,6 +60,26 @@ feed producers or `DASH_BEV_DEMO`. UDP has no authentication. The current
 dashboard does not show the camera or lane image, and its detection feed does
 not automatically clear objects if the sender crashes or the network drops.
 
+With `--dashboard-host`, the fusion process also sends optional timing
+telemetry to UDP 5630 (`--latency-port` changes the port; `--no-latency`
+disables it). Open the dashboard latency view to see camera wait,
+segmentation, YOLO, fusion, LiDAR sample age, and planner time when available.
+Segmentation and YOLO are sequential in this script; LiDAR sample age overlaps
+them. Timing publication is separate from sensor output and does not control
+the vehicle.
+
+The measurements start when software receives the camera frame or completes
+the latest LiDAR scan, not at camera exposure or at every LiDAR point. Tracker
+history may include older scans. The dashboard can show the matched detection's
+software receipt-to-dashboard time only when both hosts have synchronized
+clocks and the dashboard is started with `DASH_LATENCY_CLOCK_SYNCED=1`;
+otherwise network and end-to-end times are unavailable. This is diagnostic
+instrumentation, not a safety assessment or a physical screen-display timing.
+The dashboard's illustrative yellow and red thresholds default to 100 and
+200 ms and can be changed with `DASH_LATENCY_YELLOW_MS` and
+`DASH_LATENCY_RED_MS`; red must be greater than yellow. These values do not
+define safe operating limits.
+
 Capture and serial reading run in background threads; the two models and
 tracker run sequentially on the newest frame. Slow inference can miss scans
 or prevent the tracker from maintaining objects. Boxes are not associated

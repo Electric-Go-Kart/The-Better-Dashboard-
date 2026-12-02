@@ -17,6 +17,15 @@ target_link_libraries(sensorFeedTest PRIVATE Qt6::Core Qt6::Network)
 set_target_properties(sensorFeedTest PROPERTIES AUTOMOC ON)
 add_test(NAME sensorFeedTest COMMAND sensorFeedTest)
 
+add_executable(latencyFeedTest backend/latency_feed_test.cpp
+    ${BACKEND}/latencyfeed.cpp ${BACKEND}/latencyfeed.h ${BACKEND}/latencyprotocol.h
+    ${BACKEND}/detectionfeed.cpp ${BACKEND}/detectionfeed.h
+    ${BACKEND}/detectionmodel.cpp ${BACKEND}/detectionmodel.h)
+target_include_directories(latencyFeedTest PRIVATE ${REPO_ROOT})
+target_link_libraries(latencyFeedTest PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+set_target_properties(latencyFeedTest PROPERTIES AUTOMOC ON)
+add_test(NAME latencyFeedTest COMMAND latencyFeedTest)
+
 add_executable(plannerPageTest ui/planner_page_test.cpp
     ${BACKEND}/lidarfeed.cpp ${BACKEND}/lidarfeed.h
     ${BACKEND}/plannerfeed.cpp ${BACKEND}/plannerfeed.h)
@@ -32,7 +41,8 @@ add_executable(dashboardDrawerTest ui/dashboard_drawer_test.cpp
     ${BACKEND}/dashboardcontroller.cpp ${BACKEND}/dashboardcontroller.h
     ${BACKEND}/drivestatemanager.cpp ${BACKEND}/drivestatemanager.h
     ${BACKEND}/lidarfeed.cpp ${BACKEND}/lidarfeed.h
-    ${BACKEND}/plannerfeed.cpp ${BACKEND}/plannerfeed.h)
+    ${BACKEND}/plannerfeed.cpp ${BACKEND}/plannerfeed.h
+    ${BACKEND}/latencyfeed.cpp ${BACKEND}/latencyfeed.h)
 target_include_directories(dashboardDrawerTest PRIVATE ${REPO_ROOT})
 target_compile_definitions(dashboardDrawerTest PRIVATE
     APP_PATH="${REPO_ROOT}/UI/Dashboard/App.qml")

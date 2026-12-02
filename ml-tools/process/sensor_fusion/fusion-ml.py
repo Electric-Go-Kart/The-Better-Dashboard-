@@ -17,13 +17,14 @@ import numpy as np
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
 for tool_path in (
     TOOLS_ROOT / "process",
-    TOOLS_ROOT / "ingest" / "lidar" / "real",
+    TOOLS_ROOT / "ingest" / "lidar",
     TOOLS_ROOT / "process" / "lane_assist",
     TOOLS_ROOT / "process" / "emergency_braking_following",
 ):
     sys.path.insert(0, str(tool_path))
 
 import camera_models as ml
+from optional_debug import start_latency_publisher
 from stl27l_decoder import STL27LPacketDecoder, crc8
 import seg_lane_node as lane_node
 from eb_core import (
@@ -207,6 +208,9 @@ def parser():
     p.add_argument("--dashboard-host", help="send lidar and objects to this dashboard IP or hostname")
     p.add_argument("--lidar-port", type=int, default=5601)
     p.add_argument("--detection-port", type=int, default=5602)
+    p.add_argument("--latency-port", type=int, default=5630,
+                   help="dashboard UDP latency telemetry port (default: 5630)")
+    p.add_argument("--no-latency", action="store_true", help="disable optional latency telemetry")
     p.add_argument("--run-dir", default="fusion-runs")
     p.add_argument("--snapshot-every", type=int, default=0, help="save an annotated JPEG every N frames (0 disables)")
     p.add_argument("--max-frames", type=int, default=0)
@@ -220,8 +224,9 @@ def main():
             or a.gear_ratio <= 0 or a.pole_pairs <= 0 or a.can_timeout <= 0
             or not 0 < a.cam_fov < 180 or a.cam_height_m <= 0 or a.max_skew <= 0
             or a.snapshot_every < 0 or a.max_frames < 0 or a.left_id == a.right_id
-            or not 0 <= a.left_id <= 255 or not 0 <= a.right_id <= 255):
-        p.error("invalid geometry, timeout, frame count, or controller IDs")
+            or not 0 <= a.left_id <= 255 or not 0 <= a.right_id <= 255
+            or not 1 <= a.latency_port <= 65535):
+        p.error("invalid geometry, timeout, frame count, controller IDs, or latency port")
     import serial
     a.seg_letterbox = True
     seg, yolo = ml.SegNcnn(a), ml.YoloNcnn(a)
@@ -235,6 +240,7 @@ def main():
     run.mkdir(parents=True, exist_ok=False)
     log = (run / "fusion.jsonl").open("x", encoding="utf-8")
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.dashboard_host else None
+    latency = start_latency_publisher(a.dashboard_host, a.latency_port) if a.dashboard_host and not a.no_latency else None
     stop = threading.Event()
     camera = cv2.VideoCapture(a.camera)
     port = bus = None
@@ -278,8 +284,12 @@ def main():
             last_frame = frame_at
             if image.shape[:2] != (a.height, a.width):
                 raise RuntimeError(f"Camera delivered {image.shape[1]}x{image.shape[0]}, requested {a.width}x{a.height}")
-            da, ll = seg.infer(image)
-            boxes = make_boxes(yolo.infer(image), a.width, a.height)
+            timings = {} if latency is not None and not latency.failed else None
+            seg_start = time.monotonic()
+            da, ll = seg.infer(image, timings) if timings is not None else seg.infer(image)
+            seg_end = time.monotonic()
+            detections = yolo.infer(image, timings) if timings is not None else yolo.infer(image)
+            boxes = make_boxes(detections, a.width, a.height)
             now = time.monotonic()
             motion = wheel_motion(wheels.get(), now, a) if bus else (0.0, 0.0)
             scan_sample = scans.get()
@@ -320,10 +330,12 @@ def main():
             active_lane = {k: lane[k] for k in ("valid", "offset", "heading", "curv", "conf")}
             active_lane["width"] = estimator.width
             objects = dashboard_objects(tracker.tracks) if motion is not None and scan_fresh else []
+            fusion_end = time.monotonic()
             decision = None
             if motion is not None and scan_fresh and lane["valid"] and now - frame_at <= 0.6:
                 d = planner.plan(now, motion[0], motion[1], tracker.tracks, active_lane, now - window.last_t)
                 decision = {"state": d.state, "target_speed": d.v_target, "nudge": d.nudge}
+            planner_end = time.monotonic()
             scan = scan_sample[1] if scan_fresh else np.empty((0, 2), dtype=np.float32)
             result = {"time": time.time(), "frame_monotonic": frame_at, "frame_age_s": now - frame_at,
                       "lidar_age_s": now - scan_sample[0] if scan_sample else None,
@@ -338,8 +350,38 @@ def main():
                 if scan_fresh:
                     sock.sendto(np.clip(np.rint(scan * 100), -32768, 32767).astype("<i2").tobytes(),
                                 (a.dashboard_host, a.lidar_port))
-                sock.sendto(json.dumps({"objects": objects}, allow_nan=False).encode(),
+                detection = {"objects": objects}
+                if latency is not None and not latency.failed:
+                    detection["latency_id"] = {"session": latency.session, "seq": frame_count + 1}
+                packet = json.dumps(detection, allow_nan=False).encode()
+                sent_at = time.monotonic()
+                sent_unix_ms = time.time_ns() // 1_000_000
+                sock.sendto(packet,
                             (a.dashboard_host, a.detection_port))
+                if latency is not None and not latency.failed:
+                    lidar_used = bool(scan_fresh and motion is not None)
+                    origin = min(frame_at, scan_sample[0]) if lidar_used else frame_at
+
+                    def stage(name, start, end):
+                        return {"name": name, "start_ms": (start - origin) * 1000,
+                                "end_ms": (end - origin) * 1000}
+
+                    stages = [stage("Camera wait", frame_at, seg_start),
+                              stage("Segmentation", seg_start, seg_end),
+                              stage("YOLO", seg_end, now),
+                              stage("Fusion", now, fusion_end)]
+                    for entry, prefix in ((stages[1], "seg"), (stages[2], "yolo")):
+                        entry["details_ms"] = {
+                            name: timings[f"{prefix}_{name}"] * 1000
+                            for name in ("preprocess", "ncnn_extract", "postprocess")
+                            if f"{prefix}_{name}" in timings
+                        }
+                    if lidar_used:
+                        stages.append(stage("LiDAR sample age", scan_sample[0], fusion_end))
+                    if decision is not None:
+                        stages.append(stage("Planner", fusion_end, planner_end))
+                    latency.send({"version": 1, **detection["latency_id"], "producer_ms": (sent_at - origin) * 1000,
+                                  "sent_unix_ms": sent_unix_ms, "stages": stages, "lidar_used": lidar_used})
             frame_count += 1
             if a.snapshot_every and frame_count % a.snapshot_every == 0:
                 display = lane_node.render(image, da, ll, estimator, lane, 0, (now - frame_at) * 1000)
@@ -366,6 +408,8 @@ def main():
                 sock.sendto(b'{"objects":[]}', (a.dashboard_host, a.detection_port))
             finally:
                 sock.close()
+        if latency is not None:
+            latency.close()
         log.close()
 
 

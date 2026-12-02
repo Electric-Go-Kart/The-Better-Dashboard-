@@ -17,3 +17,18 @@ def start_debug_publisher(port):
     except (ImportError, OSError, RuntimeError) as exc:
         print(f"ML debug disabled on UDP {port}: {exc}", file=sys.stderr, flush=True)
         return None
+
+
+def start_latency_publisher(host, port):
+    try:
+        directory = Path(__file__).resolve().parents[1] / "visualization" / "latency"
+        if not (directory / "latency_publisher.py").is_file():
+            raise FileNotFoundError(f"latency publisher not found: {directory / 'latency_publisher.py'}")
+        path = str(directory)
+        if path not in sys.path:
+            sys.path.insert(0, path)
+        from latency_publisher import LatencyPublisher
+        return LatencyPublisher(host, port)
+    except (ImportError, OSError, RuntimeError) as exc:
+        print(f"Latency telemetry disabled on UDP {port}: {exc}", file=sys.stderr, flush=True)
+        return None

@@ -21,7 +21,7 @@ the detailed command reference is in [WORKFLOWS.md](WORKFLOWS.md).
 | Sensor fusion | [`process/sensor_fusion/`](process/sensor_fusion/) | Observation-only camera, LiDAR, and optional CAN fusion. |
 | Lane assist | [`process/lane_assist/`](process/lane_assist/) | Lane geometry and CARLA controller experiments. |
 | Emergency braking/following | [`process/emergency_braking_following/`](process/emergency_braking_following/) | CARLA and stationary-bench perception/planning workflow. |
-| Visualization | [`visualization/`](visualization/) | Camera and LiDAR harnesses and optional debug publisher. |
+| Visualization | [`visualization/`](visualization/) | Camera and LiDAR harnesses and optional debug and latency publishers. |
 | Models | [`models/`](models/) | Model conversion/evaluation utilities and selected artifacts. |
 
 Real feeds are grouped by sensor; simulated feeds share the single CARLA
