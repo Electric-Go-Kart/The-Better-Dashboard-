@@ -111,3 +111,4 @@ venv/
 
 # Harness output
 /ml-tools/_out/
+/presentation/

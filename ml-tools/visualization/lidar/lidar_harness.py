@@ -14,7 +14,7 @@ Backend/lidarpipeline.cpp. The harness draws the result top-down and scores it a
 
 Camera fusion (spec 4.5 steps 3 and 5): boxes are turned into bearing wedges and matched to lidar clusters
 inside the C++ pipeline. Box sources: --boxes gt (CARLA ground truth projected through the camera model,
-default), --boxes yolo (YOLO-FastestV2 on the bridge camera stream, via ml_camera_harness.py), --boxes none.
+default), --boxes yolo (YOLO-FastestV2 on the bridge camera stream), --boxes none.
 Cameras: --cam-layout dual (two cameras at -/+ half the FOV, edges meeting at 0 deg) or single (one, yaw 0).
 
 See ml-tools/README.md. Needs: numpy opencv-python.
@@ -301,17 +301,14 @@ def gt_boxes(gt, cams, rng, args):
 
 
 class YoloBoxes:
-    """Runs the models from ml_camera_harness.py on the bridge's camera JPEG stream in a thread and keeps
-    the latest boxes. Single camera only (the bridge streams one)."""
+    """Runs YOLO on the bridge's camera JPEG stream and keeps the latest boxes."""
 
     def __init__(self, args, cam):
-        import importlib.util
         import cv2
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "process"))
+        import camera_models
         self.cv2, self.cam = cv2, cam
-        camera_harness = Path(__file__).resolve().parents[1] / "camera" / "ml_camera_harness.py"
-        spec = importlib.util.spec_from_file_location("ml_camera_harness", camera_harness)
-        self.ml = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(self.ml)
+        self.ml = camera_models
         ns = argparse.Namespace(yolo_repo=str(self.ml.MODELS_DIR / "yolo/Yolo-FastestV2"), yolo_pth=args.yolo_pth,
                                 yolo_data=None, device="cpu", yolo_conf=args.yolo_conf, yolo_param=args.yolo_param,
                                 yolo_bin=args.yolo_bin, yolo_threads=1, yolo_in="input.1", yolo_out="output,375")

@@ -31,7 +31,7 @@ sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
 sys.path.insert(0, str(TOOLS_ROOT / "process" / "emergency_braking_following"))
 import carla  # noqa: E402
 from carla_vesc_bridge import CameraStreamer, LidarStreamer, OdomStreamer, attach_camera, read_carla, spawn_traffic  # noqa: E402
-from lane_controllers import make_controller  # noqa: E402
+from lane_controllers import PurePursuit  # noqa: E402
 from lane_drive import LaneState, truth  # noqa: E402
 from eb_core import (Odometry, Params, Planner, PointWindow, SpeedController, Tracker, apply_boxes,  # noqa: E402
                      cluster)
@@ -263,7 +263,7 @@ def main():
     odom = OdomStreamer(a.pi_host, a.odom_port, a.wheel_radius, 0.02) if a.odom_port else None
     lane_rx = LaneState(a.state_port)
     boxes_rx = LaneState(a.boxes_port)
-    controller = make_controller("pure-pursuit", a)
+    controller = PurePursuit(a.kp)
 
     traffic = spawn_traffic(client, world, hero, a.spawn_cars, a.spawn_walkers) if (a.spawn_cars or a.spawn_walkers) else []
     actors, objs, drivers = spawn_scenario(world, wmap, hero, a.scenario, a)

@@ -192,6 +192,8 @@ Leave `DASH_CAN_TEST_MODE` and `DASH_UI_SWEEP_TEST` unset. Both replace the live
 
 [ml_camera_harness.py](visualization/camera/ml_camera_harness.py) is a standalone desktop check of YOLO-FastestV2 and
 TwinLiteNet before they go into the dash (see [docs/ml-integration-spec.md](../docs/ml-integration-spec.md)).
+It uses shared [camera frame readers](ingest/camera/frame_sources.py) and
+[model inference](process/camera_models.py), like the lane and vision nodes.
 It reads the bridge's camera JPEG stream (or a folder of images), runs either or both models, and shows boxes
 (person, vehicle, bike, pole/barrier), the drivable area (green) and lane lines (red). It does not touch the dash.
 
@@ -282,7 +284,7 @@ resize to score them against the same 640x360 labels. This differs from upstream
 
 Notes and caveats:
 - The torch YOLO path was checked against the repo's own `img/000139_result.png`: same boxes and scores. YOLO takes the BGR image as is (no colour swap), TwinLiteNet takes RGB, both scaled 0..1.
-- The NCNN YOLO path expects a model exported with the repo's `pytorch2onnx.py` (sigmoid/softmax baked in, two outputs). **Untested**, since no NCNN model existed when this was written.
+- The NCNN YOLO path expects a model exported with the repo's `pytorch2onnx.py` (sigmoid/softmax baked in, two outputs). The included optimized model has been smoke-tested on a synthetic frame, not validated for accuracy.
 - The NCNN TwinLiteNet path assumes two outputs of 2-channel logits (class 1 = drivable / lane). **Untested.** The torch TwinLiteNet path runs but its masks have not been checked on road images.
 - The torch run assumes the plain FP32 TwinLiteNet. A Nano or QAT checkpoint needs its own model class.
 - CARLA's rendering is a poor stand-in for a real camera. Use it to catch plumbing errors (colour order, scaling, class mapping, mask orientation, INT8 vs FP32 drift), not to judge accuracy.
@@ -290,7 +292,7 @@ Notes and caveats:
 ## Physical STL-27L serial test
 
 On the Pi, stop any other program using the lidar port, then run
-`python3 ingest/lidar/real/test_lidar_sensor.py /dev/ttyUSB0` from the tools
+`python3 ingest/lidar/test_lidar_sensor.py /dev/ttyUSB0` from the tools
 directory (replace the device with the actual serial port). The standalone
 Linux test uses the dashboard reader's 921600 baud,
 8N1 settings and reports valid packets, CRC errors and nonzero distance returns
@@ -336,7 +338,7 @@ python visualization/lidar/lidar_harness.py --synthetic --no-display --score    
 - Score: precision, recall, position error, velocity error, ID switches, detection latency. A track matches a ground-truth object within `--gate` plus the object's half-size. Objects are only "missed" after `--grace` scans.
 
 Camera fusion (spec §4.5 steps 3-4):
-- `--boxes gt|yolo|none`. `gt` projects ground truth into the cameras (test this first), `yolo` runs `ml_camera_harness.py` models on UDP 5600 frames (single camera only, so use `--cam-layout single`), `none` is lidar only.
+- `--boxes gt|yolo|none`. `gt` projects ground truth into the cameras (test this first), `yolo` runs the shared camera model on UDP 5600 frames (single camera only, so use `--cam-layout single`), `none` is lidar only.
 - `--cam-layout dual` (default) is two cameras at yaw ∓FOV/2 (left is negative, clockwise-positive) with edges meeting at 0°. Set `--cam-fov` (70.4) and `--cam-width` (640) to match the bridge.
 - Each box becomes a bearing wedge (same-class boxes cut at the seam are merged). Match = angular IoU × sqrt(cluster-extent prior × box-width prior); greedy one-to-one, thresholds `minOverlap`, `minMatch` via `--set`.
 - Track class is sticky: votes change only when a box matches, so the class survives leaving camera view. Classes: person, bike, vehicle, pole/barrier; cones map to pole/barrier (YOLO has no cone class).

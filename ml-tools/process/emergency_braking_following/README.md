@@ -183,6 +183,8 @@ its subscription; closing it stops the stream, and a lost dashboard times out af
 normal Pi-local camera/ML traffic and planner debug feed continue as before. Debug image/box updates
 are limited to 5 Hz. The separate planner feed still needs desktop UDP 5609. Use a trusted network:
 the debug protocol has no authentication or encryption and supports one viewer at a time.
+If the optional debug publisher cannot start, the nodes report a warning and continue their normal
+lane and detection outputs; the ML Sensor Debug window will wait for the missing stream.
 
 ## Full CARLA / Pi split
 
@@ -200,7 +202,7 @@ safety guarantee and has not been validated as a safe fallback here.
 1. Connect the Pi and desktop over a trusted wired LAN; find their actual addresses. UDP has no authentication
    or encryption: do not expose these ports to an untrusted network.
 2. Copy the updated `ml-tools` tree to the Pi. This includes
-   `ingest/lidar/real/stl27l_decoder.py`, shared by `fusion-ml.py` and
+   `ingest/lidar/stl27l_decoder.py`, shared by `fusion-ml.py` and
    `lidar_bridge.py`; do not copy only either script. For example, from the project root
    (without replacing Pi model files):
 
@@ -211,8 +213,9 @@ safety guarantee and has not been validated as a safe fallback here.
 
    Ensure the Pi has the 640x384 Nano ncnn `.param` and `.bin`, the YOLO ncnn `.param` and `.bin`, and
    `models/yolo_opt/data/coco.data`. The commands above use `models/twinlite_opt/out/nano_384x640.ncnn.param` /
-   `.bin` and the files under `models/yolo_opt/`. The ncnn model files are not included in this tree; provide
-   them separately. The YOLO output names for the optimized model are `794,796`.
+   `.bin` and the files under `models/yolo_opt/`. The YOLO ncnn files are included in this tree, but the
+   example above excludes them to preserve existing Pi files; copy them separately when setting up a new Pi.
+   The Nano ncnn files must be provided separately. The YOLO output names for the optimized model are `794,796`.
    Copy the included `coco.data` into the location expected by the YOLO node:
 
        cd ~/gokart-tools

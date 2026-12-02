@@ -2,7 +2,7 @@
 """Tune lane-controller gains with short closed-loop CARLA trials (hill climbing), live in the terminal.
 
 Keep seg_lane_node.py running in its own terminal (.venv-ml), then from ml-tools/ in .venv-carla:
-    python process/simulated/tune_lane.py --controllers pure-pursuit stanley pid mpc --trials 12 --trial-s 30 --spawn 6 --speed 3
+    python process/simulated/tune_lane.py --controllers pure-pursuit --trials 12 --trial-s 30 --spawn 6 --speed 3
 Each trial runs lane_drive.py for --trial-s seconds with one gain set. Trial 1 is the defaults; later
 trials perturb the best set so far, with a shrinking step. Unknown flags (e.g. --map Town03) are passed
 through to lane_drive.py. Results: <out>/results.csv, <out>/best.json, one folder per trial.
@@ -27,10 +27,6 @@ from compare_lane_drives import metrics  # noqa: E402
 # flag -> (default, low, high, is_int)
 SPACE = {
     "pure-pursuit": {"--kp": (1.0, 0.4, 1.6, False), "--ld-time": (1.5, 0.7, 3.0, False)},
-    "stanley": {"--stanley-k": (1.0, 0.1, 3.0, False), "--stanley-softening": (0.5, 0.2, 3.0, False)},
-    "pid": {"--pid-kp": (0.7, 0.1, 1.5, False), "--pid-ki": (0.03, 0.0, 0.1, False),
-            "--pid-kd": (0.15, 0.0, 0.4, False)},
-    "mpc": {"--mpc-horizon": (8, 4, 16, True), "--mpc-step": (0.2, 0.1, 0.4, False)},
 }
 
 

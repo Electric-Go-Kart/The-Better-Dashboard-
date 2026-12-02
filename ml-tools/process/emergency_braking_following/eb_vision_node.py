@@ -19,10 +19,11 @@ from pathlib import Path
 import cv2
 
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "camera"))
-sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "debug_stream"))
-import ml_camera_harness as ml  # noqa: E402
-from debug_stream import DebugPublisher  # noqa: E402
+sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "camera"))
+sys.path.insert(0, str(TOOLS_ROOT / "process"))
+import camera_models as ml  # noqa: E402
+import frame_sources  # noqa: E402
+from optional_debug import start_debug_publisher  # noqa: E402
 
 
 def main():
@@ -47,12 +48,12 @@ def main():
     a = ap.parse_args()
 
     yolo = ml.YoloNcnn(a) if a.backend == "ncnn" else ml.YoloTorch(a)
-    debug = DebugPublisher(5622)
+    debug = start_debug_publisher(5622)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     dest = (a.out_host, a.out_port)
     n, busy, t_rep = 0, 0.0, time.time()
-    source = (ml.frames_camera(a.camera) if a.camera is not None else
-              ml.frames_udp(a.port, latest=True) if a.latest_frame else ml.frames_udp(a.port))
+    source = (frame_sources.frames_camera(a.camera) if a.camera is not None else
+              frame_sources.frames_udp(a.port, latest=True) if a.latest_frame else frame_sources.frames_udp(a.port))
     for _, img in source:
         t0 = time.perf_counter()
         dets = [d for d in yolo.infer(img) if d[1] in ml.COCO_TO_BEV]
@@ -62,7 +63,7 @@ def main():
                   "v0": float(y), "v1": float(y + bh)} for score, cid, x, y, bw, bh in dets]
         packet = json.dumps({"t": time.time(), "w": w, "h": h, "boxes": boxes}).encode()
         sock.sendto(packet, dest)
-        if debug.ready():
+        if debug is not None and debug.ready():
             debug.send(b"J" + packet)
         n += 1
         if a.show:
@@ -76,7 +77,8 @@ def main():
             print(f"yolo {1000 * busy / n:5.1f} ms/frame, {n / (time.time() - t_rep):4.1f} fps, {len(boxes)} boxes last frame")
             n, busy, t_rep = 0, 0.0, time.time()
     source.close()
-    debug.close()
+    if debug is not None:
+        debug.close()
 
 
 if __name__ == "__main__":

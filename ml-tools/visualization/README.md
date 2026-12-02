@@ -1,10 +1,11 @@
 # Visualization and harnesses
 
 This stage contains tools for inspecting source feeds, model output, and
-pipeline behavior. It does not own sensor ingestion or drive the dashboard.
+pipeline behavior. It does not own sensor ingestion or control the vehicle.
 
 - [`camera/`](camera/): standalone camera and ML inference harness.
-- [`debug_stream/`](debug_stream/): opt-in debug image publisher.
+- [`debug_stream/`](debug_stream/): optional debug publisher used by processing
+  nodes when the dashboard's ML Sensor Debug window subscribes.
 - [`lidar/`](lidar/): C++/Python LiDAR pipeline harness.
 
 Build the LiDAR CLI from the repository root with

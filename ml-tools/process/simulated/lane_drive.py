@@ -25,7 +25,7 @@ sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "simulated" / "carla"))
 sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
 import carla  # noqa: E402
 from carla_vesc_bridge import CameraStreamer, OdomStreamer, attach_camera, read_carla  # noqa: E402
-from lane_controllers import make_controller  # noqa: E402
+from lane_controllers import PurePursuit  # noqa: E402
 
 
 def wrap(deg):
@@ -76,16 +76,8 @@ def main():
     ap.add_argument("--out", default="run")
     ap.add_argument("--lookahead", type=float, default=0.0, help="m, 0 = take it from the lane node")
     ap.add_argument("--kp", type=float, default=1.0, help="gain on the pure-pursuit steering")
-    ap.add_argument("--controller", choices=("pure-pursuit", "stanley", "pid", "mpc"),
+    ap.add_argument("--controller", choices=("pure-pursuit",),
                     default="pure-pursuit", help="lane steering controller")
-    ap.add_argument("--stanley-k", type=float, default=1.0, help="Stanley cross-track gain")
-    ap.add_argument("--stanley-softening", type=float, default=0.5, help="Stanley low-speed softening (m/s)")
-    ap.add_argument("--pid-kp", type=float, default=0.7, help="PID proportional gain (rad/m)")
-    ap.add_argument("--pid-ki", type=float, default=0.03, help="PID integral gain (rad/(m s))")
-    ap.add_argument("--pid-kd", type=float, default=0.15, help="PID derivative gain (rad s/m)")
-    ap.add_argument("--mpc-horizon", type=int, default=8, help="MPC prediction steps")
-    ap.add_argument("--mpc-step", type=float, default=0.2, help="MPC prediction timestep (s)")
-    ap.add_argument("--mpc-beam", type=int, default=24, help="MPC beam-search width")
     ap.add_argument("--steer-rate", type=float, default=2.5, help="max steering change per second (-1..1 units)")
     ap.add_argument("--lost-brake", type=float, default=0.5, help="s of lost lane before braking")
     ap.add_argument("--hz", type=float, default=20.0)
@@ -157,7 +149,7 @@ def main():
     camera = attach_camera(world, hero, cam_streamer, a.cam_width, a.cam_height, a.cam_fov, a.cam_x, a.cam_z)
     odom = OdomStreamer("127.0.0.1", a.odom_port, a.wheel_radius, a.odom_noise) if a.odom_port else None
     lane = LaneState(a.state_port)
-    controller = make_controller(a.controller, a)
+    controller = PurePursuit(a.kp)
 
     log = csv.writer(open(out / "drive.csv", "w", newline=""))
     log.writerow(["controller", "t", "speed", "steer", "throttle", "brake", "valid", "est_offset", "est_heading", "look_y", "conf", "crossing",
@@ -171,7 +163,6 @@ def main():
     steer, last_valid, t0, period = 0.0, time.time(), time.time(), 1.0 / a.hz
     sp_int = 0.0
     silent_warned = 0.0
-    was_ok = False
     try:
         nxt = time.time()
         while time.time() - t0 < a.duration:
@@ -210,9 +201,6 @@ def main():
             else:
                 cmd = steer  # hold the last steering while the lane is lost
                 state = "lost"
-                if was_ok and hasattr(controller, "reset"):
-                    controller.reset()
-            was_ok = ok
             step = a.steer_rate * period
             steer += max(-step, min(step, cmd - steer))
 

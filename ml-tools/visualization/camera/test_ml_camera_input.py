@@ -1,5 +1,9 @@
 import contextlib
+import importlib.util
 import io
+import json
+import os
+import socket
 import sys
 import unittest
 from pathlib import Path
@@ -10,8 +14,12 @@ import numpy as np
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TOOLS_ROOT / "process" / "emergency_braking_following"))
 sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
+sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "debug_stream"))
 
-import ml_camera_harness as ml
+import ml_camera_harness as harness
+import camera_models as ml
+import debug_stream
+import frame_sources
 import eb_vision_node
 import seg_lane_node
 
@@ -21,9 +29,9 @@ class CameraFramesTest(unittest.TestCase):
         last = np.full((2, 3, 3), 255, dtype=np.uint8)
         sock = mock.Mock()
         sock.recv.side_effect = [b"old", b"new", BlockingIOError()]
-        with mock.patch.object(ml.socket, "socket", return_value=sock), \
-             mock.patch.object(ml.cv2, "imdecode", return_value=last) as decode:
-            source = ml.frames_udp(5600, latest=True)
+        with mock.patch.object(frame_sources.socket, "socket", return_value=sock), \
+             mock.patch.object(frame_sources.cv2, "imdecode", return_value=last) as decode:
+            source = frame_sources.frames_udp(5600, latest=True)
             self.assertIs(next(source)[1], last)
             source.close()
         self.assertEqual(decode.call_args.args[0].tobytes(), b"new")
@@ -34,8 +42,8 @@ class CameraFramesTest(unittest.TestCase):
         capture = mock.Mock()
         capture.isOpened.return_value = True
         capture.read.return_value = (True, frame)
-        with mock.patch.object(ml.cv2, "VideoCapture", return_value=capture) as open_camera:
-            source = ml.frames_camera(0)
+        with mock.patch.object(frame_sources.cv2, "VideoCapture", return_value=capture) as open_camera:
+            source = frame_sources.frames_camera(0)
             name, result = next(source)
             self.assertEqual(name, "camera:0")
             self.assertIs(result, frame)
@@ -49,10 +57,38 @@ class CameraFramesTest(unittest.TestCase):
                 capture = mock.Mock()
                 capture.isOpened.return_value = opened
                 capture.read.return_value = (False, None)
-                with mock.patch.object(ml.cv2, "VideoCapture", return_value=capture):
+                with mock.patch.object(frame_sources.cv2, "VideoCapture", return_value=capture):
                     with self.assertRaisesRegex(RuntimeError, "camera 1"):
-                        next(ml.frames_camera(1))
+                        next(frame_sources.frames_camera(1))
                 capture.release.assert_called_once()
+
+
+class SharedModelTest(unittest.TestCase):
+    def test_model_directory_default_and_environment_override(self):
+        path = TOOLS_ROOT / "process" / "camera_models.py"
+        for override in (None, "/tmp/custom-models"):
+            with self.subTest(override=override), mock.patch.dict(os.environ, {}, clear=True):
+                if override is not None:
+                    os.environ["ML_MODELS_DIR"] = override
+                spec = importlib.util.spec_from_file_location("camera_models_test", path)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                expected = Path(override) if override else Path(harness.__file__).resolve().parents[5] / "models"
+                self.assertEqual(module.MODELS_DIR, expected)
+
+    def test_lidar_yolo_uses_shared_models(self):
+        path = TOOLS_ROOT / "visualization" / "lidar" / "lidar_harness.py"
+        spec = importlib.util.spec_from_file_location("lidar_harness_test", path)
+        lidar = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lidar)
+        args = mock.Mock(yolo_pth=None, yolo_conf=0.3, yolo_param="model.param",
+                         yolo_bin="model.bin", yolo_backend="ncnn", cam_port=5600, box_max_age=1)
+        with mock.patch.object(ml, "YoloNcnn") as model, \
+             mock.patch.object(lidar.socket, "socket"), \
+             mock.patch.object(lidar.threading, "Thread"):
+            boxes = lidar.YoloBoxes(args, mock.sentinel.camera)
+        self.assertIs(boxes.ml, ml)
+        self.assertIs(boxes.net, model.return_value)
 
 
 class SegmentationProfileTest(unittest.TestCase):
@@ -130,9 +166,9 @@ class SegmentationProfileTest(unittest.TestCase):
                 "--profile-warmup", "1", "--max-frames", "2"]
         output = io.StringIO()
         with contextlib.redirect_stdout(output), mock.patch.object(sys, "argv", args), \
-             mock.patch.object(ml, "frames_camera", side_effect=frames), \
+             mock.patch.object(frame_sources, "frames_camera", side_effect=frames), \
              mock.patch.object(ml, "SegNcnn", return_value=seg):
-            ml.main()
+            harness.main()
         text = output.getvalue()
         self.assertIn("Profile: last 1 frames", text)
         for name in ("input_wait", "seg_preprocess", "seg_ncnn_extract", "seg_postprocess",
@@ -176,8 +212,8 @@ class InputRoutingTest(unittest.TestCase):
         yolo.infer.return_value = []
         with contextlib.redirect_stdout(io.StringIO()), \
              mock.patch.object(sys, "argv", [module.__file__, *args]), \
-             mock.patch.object(ml, "frames_camera", side_effect=frames) as camera_source, \
-             mock.patch.object(ml, "frames_udp", side_effect=frames) as udp_source, \
+             mock.patch.object(frame_sources, "frames_camera", side_effect=frames) as camera_source, \
+             mock.patch.object(frame_sources, "frames_udp", side_effect=frames) as udp_source, \
              mock.patch.object(ml, "SegNcnn", return_value=seg), \
              mock.patch.object(ml, "YoloNcnn", return_value=yolo):
             module.main()
@@ -190,7 +226,7 @@ class InputRoutingTest(unittest.TestCase):
 
     def test_camera_and_udp_selection_for_each_entrypoint(self):
         cases = (
-            (ml, ["--backend", "ncnn", "--no-display", "--max-frames", "1"]),
+            (harness, ["--backend", "ncnn", "--no-display", "--max-frames", "1"]),
             (seg_lane_node, ["--backend", "ncnn", "--no-display", "--max-frames", "1",
                              "--odom-port", "0", "--state-udp", ""]),
             (eb_vision_node, ["--backend", "ncnn"]),
@@ -199,6 +235,46 @@ class InputRoutingTest(unittest.TestCase):
             for camera in (False, True):
                 with self.subTest(module=module.__name__, camera=camera):
                     self.run_node(module, args + (["--camera", "0"] if camera else []), camera)
+
+
+class OptionalDebugTest(unittest.TestCase):
+    def test_nodes_publish_when_debug_is_unavailable(self):
+        frame = np.zeros((360, 640, 3), dtype=np.uint8)
+        seg = mock.Mock()
+        seg.infer.return_value = (np.zeros((360, 640), dtype=np.uint8),) * 2
+        yolo = mock.Mock()
+        yolo.infer.return_value = [(0.8, 0, 10, 20, 30, 40)]
+
+        def frames(_):
+            yield "camera", frame
+
+        cases = (
+            (seg_lane_node, ["--backend", "ncnn", "--camera", "0", "--no-display",
+                             "--max-frames", "1", "--odom-port", "0"], "valid"),
+            (eb_vision_node, ["--backend", "ncnn", "--camera", "0"], "boxes"),
+        )
+        for module, args, expected_key in cases:
+            for failure in ("file", "missing", "socket"):
+                with self.subTest(module=module.__name__, failure=failure), contextlib.ExitStack() as stack:
+                    error = io.StringIO()
+                    stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                    stack.enter_context(contextlib.redirect_stderr(error))
+                    stack.enter_context(mock.patch.object(sys, "argv", [module.__file__, *args]))
+                    stack.enter_context(mock.patch.object(frame_sources, "frames_camera", side_effect=frames))
+                    stack.enter_context(mock.patch.object(ml, "SegNcnn", return_value=seg))
+                    stack.enter_context(mock.patch.object(ml, "YoloNcnn", return_value=yolo))
+                    sock = stack.enter_context(mock.patch.object(socket, "socket")).return_value
+                    if failure == "file":
+                        stack.enter_context(mock.patch("optional_debug.Path.is_file", return_value=False))
+                    elif failure == "missing":
+                        stack.enter_context(mock.patch.dict(sys.modules, {"debug_stream": None}))
+                    else:
+                        stack.enter_context(mock.patch.object(debug_stream, "DebugPublisher",
+                                                              side_effect=OSError("debug socket failed")))
+                    module.main()
+                    payload = json.loads(sock.sendto.call_args.args[0])
+                    self.assertIn(expected_key, payload)
+                    self.assertIn("ML debug disabled", error.getvalue())
 
 
 if __name__ == "__main__":

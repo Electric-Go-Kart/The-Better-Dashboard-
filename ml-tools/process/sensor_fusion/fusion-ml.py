@@ -16,14 +16,14 @@ import numpy as np
 
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
 for tool_path in (
-    TOOLS_ROOT / "visualization" / "camera",
+    TOOLS_ROOT / "process",
     TOOLS_ROOT / "ingest" / "lidar" / "real",
     TOOLS_ROOT / "process" / "lane_assist",
     TOOLS_ROOT / "process" / "emergency_braking_following",
 ):
     sys.path.insert(0, str(tool_path))
 
-import ml_camera_harness as ml
+import camera_models as ml
 from stl27l_decoder import STL27LPacketDecoder, crc8
 import seg_lane_node as lane_node
 from eb_core import (

@@ -15,13 +15,13 @@ the detailed command reference is in [WORKFLOWS.md](WORKFLOWS.md).
 | Stage | Location | Purpose |
 |---|---|---|
 | Simulated input | [`ingest/simulated/carla/`](ingest/simulated/carla/) | One CARLA bridge produces virtual CAN telemetry and camera, LiDAR, odometry, and detection feeds. Keep the simulator as one source because it owns the shared vehicle and sensor state. |
-| Real camera input | [`ingest/camera/real/`](ingest/camera/real/) | Camera capture and JPEG streaming. |
-| Real CAN input | [`ingest/can/real/`](ingest/can/real/) | Documents the dashboard's CAN telemetry consumer and real-feed boundary. |
-| Real LiDAR input | [`ingest/lidar/real/`](ingest/lidar/real/) | STL-27L bridge, packet decoder, and physical-sensor checks. |
+| Real camera input | [`ingest/camera/`](ingest/camera/) | Camera capture and JPEG streaming. |
+| Real CAN input | [`ingest/can/`](ingest/can/) | Documents the dashboard's CAN telemetry consumer and real-feed boundary. |
+| Real LiDAR input | [`ingest/lidar/`](ingest/lidar/) | STL-27L bridge, packet decoder, and physical-sensor checks. |
 | Sensor fusion | [`process/sensor_fusion/`](process/sensor_fusion/) | Observation-only camera, LiDAR, and optional CAN fusion. |
 | Lane assist | [`process/lane_assist/`](process/lane_assist/) | Lane geometry and CARLA controller experiments. |
 | Emergency braking/following | [`process/emergency_braking_following/`](process/emergency_braking_following/) | CARLA and stationary-bench perception/planning workflow. |
-| Visualization | [`visualization/`](visualization/) | Camera, LiDAR, and debug-stream harnesses. |
+| Visualization | [`visualization/`](visualization/) | Camera and LiDAR harnesses and optional debug publisher. |
 | Models | [`models/`](models/) | Model conversion/evaluation utilities and selected artifacts. |
 
 Real feeds are grouped by sensor; simulated feeds share the single CARLA

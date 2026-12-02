@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
 """TwinLiteNet lane/drivable masks -> ground-plane homography -> lateral offset and heading.
 
-Input is camera frames only (bridge UDP JPEG stream, a folder, or a ROS 2 image topic).
+Input is camera frames only (bridge UDP JPEG stream, a camera, or a folder).
 No CARLA ground truth is used. Output: lane-centre offset and heading error in the kart
-frame (x forward, y right, metres, like the lidar), shown in a window and optionally
-published on ROS 2 as std_msgs/Float32MultiArray on /lane/state:
-    [valid, offset_m, heading_rad, lookahead_y_m, confidence]
+frame (x forward, y right, metres, like the lidar), shown in a window and sent as
+JSON over UDP.
 offset_m > 0 means the lane centre is to the right of the kart.
 
 Run (bridge as in the README, 640x360, same --cam-fov/--cam-x/--cam-z as given here):
     python seg_lane_node.py                      # UDP 5600, torch TwinLiteNet
     python seg_lane_node.py --folder frames --loop
     python seg_lane_node.py --selftest           # geometry + estimator check, no model needed
-    python seg_lane_node.py --ros                # also publish /lane/state (needs rclpy)
 """
 import argparse
 import csv
@@ -25,8 +23,8 @@ import cv2
 import numpy as np
 
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "camera"))
-sys.path.insert(0, str(TOOLS_ROOT / "visualization" / "debug_stream"))
+sys.path.insert(0, str(TOOLS_ROOT / "ingest" / "camera"))
+sys.path.insert(0, str(TOOLS_ROOT / "process"))
 
 SRC_COLORS = {"line": (0, 255, 255), "line+": (0, 165, 255), "road": (255, 120, 0)}
 
@@ -606,42 +604,6 @@ class WheelOdom:
             return p
 
 
-class RosIO:
-    def __init__(self, image_topic, state_topic):
-        import rclpy
-        from std_msgs.msg import Float32MultiArray
-        self.rclpy, self.msg = rclpy, Float32MultiArray
-        rclpy.init()
-        self.node = rclpy.create_node("seg_lane_node")
-        self.pub = self.node.create_publisher(Float32MultiArray, state_topic, 10)
-        self.latest = None
-        if image_topic:
-            from sensor_msgs.msg import Image
-            self.node.create_subscription(Image, image_topic, self.on_image, 1)
-
-    def on_image(self, m):
-        buf = np.frombuffer(m.data, np.uint8)
-        if m.encoding in ("bgr8", "rgb8"):
-            img = buf.reshape(m.height, m.step // 3, 3)[:, :m.width]
-            self.latest = img if m.encoding == "bgr8" else img[:, :, ::-1].copy()
-        elif m.encoding in ("bgra8", "rgba8"):
-            img = buf.reshape(m.height, m.step // 4, 4)[:, :m.width, :3]
-            self.latest = img if m.encoding == "bgra8" else img[:, :, ::-1].copy()
-
-    def frames(self):
-        while self.rclpy.ok():
-            self.rclpy.spin_once(self.node, timeout_sec=0.1)
-            if self.latest is not None:
-                img, self.latest = self.latest, None
-                yield "ros", img
-
-    def publish(self, res):
-        m = self.msg()
-        m.data = [float(res["valid"]), res["offset"], res["heading"], res["look_y"], res["conf"]]
-        self.pub.publish(m)
-        self.rclpy.spin_once(self.node, timeout_sec=0)
-
-
 def build_parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--backend", choices=["torch", "ncnn"], default="torch")
@@ -651,12 +613,9 @@ def build_parser():
     ap.add_argument("--camera", type=int, help="read directly from an OpenCV camera index, e.g. 0")
     ap.add_argument("--latest-frame", action="store_true", help="discard queued older UDP camera frames")
     ap.add_argument("--loop", action="store_true")
-    ap.add_argument("--ros", action="store_true", help="publish --state-topic via rclpy")
-    ap.add_argument("--ros-image", help="read frames from this sensor_msgs/Image topic instead of UDP")
     ap.add_argument("--odom-port", type=int, default=5603, help="UDP port of the bridge wheel speeds (0 = no odometry)")
     ap.add_argument("--track-width", type=float, default=0.9, help="m, wheel track (bridge --track)")
     ap.add_argument("--state-udp", default="127.0.0.1:5604", help="host:port, lane state as JSON datagrams for lane_drive.py ('' = off)")
-    ap.add_argument("--state-topic", default="/lane/state")
     g = ap.add_argument_group("camera (must match the bridge)")
     g.add_argument("--cam-width", type=int, default=640)
     g.add_argument("--cam-height", type=int, default=360)
@@ -699,7 +658,7 @@ def build_parser():
     o.add_argument("--selftest", action="store_true")
     # model arguments consumed by SegTorch / SegNcnn
     s = ap.add_argument_group("TwinLiteNet")
-    from ml_camera_harness import MODELS_DIR
+    from camera_models import MODELS_DIR
     s.add_argument("--seg-repo", default=str(MODELS_DIR / "twinlitenet/TwinLiteNet"))
     s.add_argument("--seg-pth")
     s.add_argument("--seg-param")
@@ -717,28 +676,26 @@ def build_parser():
 def main():
     ap = build_parser()
     a = ap.parse_args()
-    if a.camera is not None and (a.folder or a.ros_image):
-        ap.error("--camera cannot be combined with --folder or --ros-image")
+    if a.camera is not None and a.folder:
+        ap.error("--camera cannot be combined with --folder")
 
     if a.selftest:
         sys.exit(selftest(a))
 
-    import ml_camera_harness as ml
-    from debug_stream import DebugPublisher
+    import camera_models as ml
+    import frame_sources
+    from optional_debug import start_debug_publisher
     seg = ml.SegTorch(a) if a.backend == "torch" else ml.SegNcnn(a)
-    debug = DebugPublisher(5620)
+    debug = start_debug_publisher(5620)
     ground = Ground(a.cam_width, a.cam_height, a.cam_fov, a.cam_x, a.cam_height_m, a.cam_pitch)
     est = LaneEstimator(ground, a)
 
-    ros = RosIO(a.ros_image, a.state_topic) if (a.ros or a.ros_image) else None
-    if a.ros_image:
-        source = ros.frames()
-    elif a.camera is not None:
-        source = ml.frames_camera(a.camera)
+    if a.camera is not None:
+        source = frame_sources.frames_camera(a.camera)
     elif a.folder:
-        source = ml.frames_folder(a.folder, a.loop)
+        source = frame_sources.frames_folder(a.folder, a.loop)
     else:
-        source = ml.frames_udp(a.port, latest=True) if a.latest_frame else ml.frames_udp(a.port)
+        source = frame_sources.frames_udp(a.port, latest=True) if a.latest_frame else frame_sources.frames_udp(a.port)
 
     odom = WheelOdom(a.odom_port, a.track_width) if a.odom_port else None
     import json
@@ -759,16 +716,14 @@ def main():
         t = time.perf_counter()
         da, ll = seg.infer(img)
         ms = (time.perf_counter() - t) * 1000
-        if debug.ready():
+        if debug is not None and debug.ready():
             try:
                 debug.send(encode_debug_image(img, da, ll))
-            except ValueError as exc:
-                print(exc, file=sys.stderr, flush=True)
+            except (ValueError, cv2.error) as exc:
+                print(f"ML debug image failed: {exc}", file=sys.stderr, flush=True)
         ms_avg = ms if n == 0 else 0.9 * ms_avg + 0.1 * ms
         now = time.time()
         res = est.update(da, ll, now, odom.take() if odom else None)
-        if ros:
-            ros.publish(res)
         if log and n % 10 == 0:
             logf.flush()
         if st_sock:
@@ -800,7 +755,8 @@ def main():
         if a.max_frames and n >= a.max_frames:
             break
     source.close()
-    debug.close()
+    if debug is not None:
+        debug.close()
 
 
 if __name__ == "__main__":
