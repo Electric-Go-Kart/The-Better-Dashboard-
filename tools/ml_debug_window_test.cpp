@@ -1,4 +1,5 @@
 #include "Backend/ml_debug_feed.h"
+#include "Backend/lidarfeed.h"
 #include "Backend/plannerfeed.h"
 
 #include <QBuffer>
@@ -42,10 +43,12 @@ int main(int argc, char **argv)
         qFatal("debug test ports unavailable");
     MlDebugFeed debug;
     PlannerFeed planner;
+    LidarFeed lidar;
     QQmlEngine engine;
     engine.addImageProvider("mldebug", new CameraImageProvider(debug.store()));
     engine.rootContext()->setContextProperty("mlDebugFeed", &debug);
     engine.rootContext()->setContextProperty("plannerFeed", &planner);
+    engine.rootContext()->setContextProperty("lidarFeed", &lidar);
     bool qmlError = false;
     QObject::connect(&engine, &QQmlEngine::warnings, [&qmlError](const QList<QQmlError> &errors) {
         for (const QQmlError &error : errors)
@@ -66,6 +69,8 @@ int main(int argc, char **argv)
     page->setParentItem(window.contentItem());
     QObject *host = page->findChild<QObject *>("mlDebugPiHost");
     if (!host) qFatal("Pi host field not found");
+    if (host->property("text").toString() != "192.168.77.2")
+        qFatal("incorrect default sensor Pi address");
     host->setProperty("text", "127.0.0.1");
     page->setVisible(true);
     wait(100);
@@ -88,6 +93,18 @@ int main(int argc, char **argv)
         qFatal("debug frames not received");
     if (!hasItem(window.contentItem(), "yoloDebugBox"))
         qFatal("YOLO box was not rendered");
+    auto *lidarCanvas = page->findChild<QQuickItem *>("mlDebugLidarCanvas");
+    if (!lidarCanvas) qFatal("debug lidar canvas not found");
+    lidar.setScan({QPointF(5, 0)});
+    wait(100);
+    const QPointF origin = lidarCanvas->mapToScene(QPointF(lidarCanvas->width() / 2,
+                                                            lidarCanvas->height() / 2));
+    const double scale = qMin(lidarCanvas->width(), lidarCanvas->height()) / 40;
+    const QImage rendered = window.grabWindow().scaled(window.size(), Qt::IgnoreAspectRatio,
+                                                        Qt::FastTransformation);
+    const QColor pointColor = rendered.pixelColor(qRound(origin.x()), qRound(origin.y() - 5 * scale));
+    if (pointColor.green() < 180 || pointColor.red() > 130)
+        qFatal("incoming lidar point was not rendered without a planner feed");
     wait(2100);
     if (debug.cameraLive() || debug.yoloLive() || !debug.boxes().isEmpty())
         qFatal("stale debug data did not expire");

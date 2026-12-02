@@ -5,26 +5,26 @@ worker-thread pipeline are planned (see "Pi integration").
 
 ## 1. Purpose
 
-A bird's-eye view (BEV), opened from the main dashboard's right-edge KART VIEW button or from
-Settings, showing what is around the kart out to
-20 m. It uses small 2D icons and signals, not camera video. Anything the cameras cannot
+A bird's-eye view (BEV), opened from the main dashboard's right-edge KART VIEW button,
+showing the forward view out to 20 m. It uses small 2D icons and signals, not camera video. Anything the camera cannot
 classify, including everything outside the camera view, still appears as an `unknown` icon with
 an approximate distance.
 
-The main-dashboard button opens a right-side sliding panel at any speed (driver awareness),
-unlike Settings itself. Close the panel with its Close button or Escape. Settings retains its
-full-page view.
+The main-dashboard button opens the full page at any speed (driver awareness),
+unlike Settings itself. Use Back to return to the dashboard.
 
 ## 2. Design choices
 
 | Topic | Decision |
 |---|---|
-| View | Kart-centric, forward up. Kart sits at 62% down the panel so the forward (camera) side gets room. Objects behind the kart clip off past about 12 m. |
+| View | Kart-centric, forward up. The kart sits near the bottom with its body visible. Only forward LiDAR returns are drawn. |
+| Scale | The BEV uses 70% of the maximum fitting scale, leaving space around the rings; lane geometry, LiDAR and detections share that scale. |
 | Range | 20 m hard limit |
+| Lane reference | 15 m forward reference ring, approximately the default lane estimator grid's forward extent; it is not a camera visibility boundary |
 | Zones | Red under 5 m, amber under 10 m, green beyond. Fixed values. |
 | Alerts | Visual only: zone colour, pulsing ring under 5 m, "Closest" badge in the banner |
 | Units | Follows the dashboard Metric/Imperial setting (metres or feet) |
-| Camera region | 160° forward fan split by a dashed centre line into L CAM and R CAM. Fan edges run out from the kart. |
+| Camera region | 70.4° forward fan for the single centre camera. Fan edges run out from the kart. |
 | Classes and icons | person, vehicle, cone, bike, pole/barrier, unknown. Drawn from QML shapes (no image files). |
 | Unknowns | Shown as icons for everything, static or moving |
 | Camera badge | Small camera mark on objects classified by the camera (`fused` or `camera`). Lidar-only unknowns have none. |
@@ -35,6 +35,7 @@ full-page view.
 | Camera stream | Still received by `CameraFeed` but not displayed. Kept for the detector and debugging. |
 | Lidar dots | Recent raw dashboard LiDAR returns drawn behind the icons |
 | Planner overlay | Experimental planner state, target speed, deceleration, gap and nudge; estimated path, swept corridor and lane edges when a lane is available |
+| Planner control strip | A gold 30 px wide radial line maps normalized planner steering -1 to +1 across 35° left/right (not physical steering angle). A gold inset border outlines the strip. Black means zero pedal request, green indicates throttle and dark red indicates brake, with brake taking priority. Invalid or stale input is labelled unavailable and the line is hidden when steering or lane data is unavailable. The strip shows experimental requests, not actual actuator feedback. |
 
 ## 3. Tunables
 
@@ -46,8 +47,9 @@ All in [KartGeometry.js](../UI/Dashboard/dashboard/KartGeometry.js):
 | `kartWidthM` | 1.5 | Kart body width |
 | `lidarBehindCentreM` | 0.5 | Lidar sits this far behind the kart's centre |
 | `rangeM` | 20 | Display range |
+| `laneProjectionM` | 15 | Approximate forward extent of the default lane estimator grid |
 | `dangerM`, `cautionM` | 5, 10 | Zone limits |
-| `cameraFovDeg` | 160 | Combined camera field of view |
+| `cameraFovDeg` | 70.4 | Centre camera horizontal field of view |
 
 All object positions are relative to the **lidar**, which is the drawing origin. The kart body is
 drawn forward of that origin by `kartLength/2 - lidarBehindCentre`.
@@ -98,6 +100,9 @@ a safety guarantee. The dashboard clears it after one second without a valid pac
 always use the dashboard's own raw feed, independently of the planner. Returns are refreshed
 by bearing and expire after 0.5 seconds without a replacement. They are not motion-compensated,
 so moving objects or kart motion may leave short-lived trails.
+To exercise the indicator without hardware, run `python3 tools/test_planner_indicator.py --host DASHBOARD_IP`
+on the trusted network and stop it before using the live planner. It sends simulated
+planner data, not actuator commands.
 The planner port listens on all IPv4 interfaces for the Pi split. Use a trusted network and
 restrict access with a firewall; UDP messages are unauthenticated.
 

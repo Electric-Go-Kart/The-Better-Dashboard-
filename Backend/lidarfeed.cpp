@@ -57,6 +57,10 @@ void LidarFeed::readPending()
 void LidarFeed::setScan(const QList<QPointF> &scan)
 {
     const qint64 now = m_clock.elapsed();
+    if (m_rawPoints != scan) {
+        m_rawPoints = scan;
+        emit rawPointsChanged();
+    }
     std::array<bool, AngleBins> updated{};
     for (const QPointF &point : scan) {
         if (!std::isfinite(point.x()) || !std::isfinite(point.y())
@@ -84,6 +88,11 @@ void LidarFeed::setScan(const QList<QPointF> &scan)
 void LidarFeed::checkStale()
 {
     updatePoints();
+    if (!m_rawPoints.isEmpty() && m_sinceScan.isValid()
+        && m_sinceScan.elapsed() > kPointLifetimeMs) {
+        m_rawPoints.clear();
+        emit rawPointsChanged();
+    }
     if (m_streaming && (!m_sinceScan.isValid() || m_sinceScan.elapsed() > 1500)) {
         m_streaming = false;
         emit streamingChanged();

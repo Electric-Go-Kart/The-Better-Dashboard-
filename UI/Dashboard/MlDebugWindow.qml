@@ -40,7 +40,7 @@ Item {
                 id: piHost
                 objectName: "mlDebugPiHost"
                 width: 180
-                text: "pi-4-test"
+                text: "192.168.77.2"
                 placeholderText: "Pi hostname or IPv4"
             }
             Button {
@@ -130,16 +130,17 @@ Item {
                 height: parent.height
                 spacing: 5
                 Text {
-                    text: "Planner lidar: " + (plannerFeed.streaming ? "LIVE" : "WAITING")
+                    text: "Lidar: " + (lidarFeed.streaming ? "LIVE" : "WAITING")
                     color: Theme.textPrimary
                 }
                 Text {
-                    text: "Filtered points; forward is up, 20 m range"
+                    text: "Incoming scan; forward is up, 20 m range"
                     color: Theme.textMuted
                     font.pixelSize: 12
                 }
                 Canvas {
                     id: lidarCanvas
+                    objectName: "mlDebugLidarCanvas"
                     width: parent.width
                     height: parent.height - 50
                     onPaint: {
@@ -155,13 +156,13 @@ Item {
                         ctx.stroke()
                         ctx.fillStyle = "#ffffff"
                         ctx.fillRect(cx - 3, cy - 3, 6, 6)
-                        if (plannerFeed.streaming) {
+                        if (lidarFeed.streaming) {
                             ctx.fillStyle = "#5ee1a0"
-                            const pts = plannerFeed.points
+                            const pts = lidarFeed.rawPoints
                             for (let i = 0; i < pts.length; ++i) {
                                 const px = cx + pts[i].y * scale
                                 const py = cy - pts[i].x * scale
-                                if (px >= 0 && px < width && py >= 0 && py < height)
+                                if (isFinite(px) && isFinite(py) && px >= 0 && px < width && py >= 0 && py < height)
                                     ctx.fillRect(px - 1, py - 1, 3, 3)
                             }
                         }
@@ -169,8 +170,9 @@ Item {
                     onWidthChanged: requestPaint()
                     onHeightChanged: requestPaint()
                     Connections {
-                        target: plannerFeed
-                        function onChanged() { lidarCanvas.requestPaint() }
+                        target: lidarFeed
+                        function onRawPointsChanged() { lidarCanvas.requestPaint() }
+                        function onStreamingChanged() { lidarCanvas.requestPaint() }
                     }
                 }
             }

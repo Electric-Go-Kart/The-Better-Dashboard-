@@ -2,59 +2,9 @@
 
 ## Experimental real-sensor observation
 
-`fusion-ml.py` opens one USB camera and runs the existing TwinLiteNet and YOLO
-models on the same 640x360 frame, then uses the lane estimator and `eb_core`
-to associate YOLO boxes with STL-27L tracks. It does not launch the separate
-nodes or send actuator commands. This is experimental observation software,
-not a collision-avoidance system. Do not rely on its output for vehicle safety.
-
-On the sensor Pi, with the existing ML environment active and the specified
-model files under `~/gokart-tools`, plus `pyserial` and (for CAN) `python-can`:
-
-```bash
-cd ~/gokart-tools
-# Stationary bench only; sends LiDAR and detections to the Mac or dashboard Pi.
-python fusion-ml.py --dashboard-host RECEIVER_IP --snapshot-every 30
-
-# Later, for moving observation with a configured SocketCAN interface:
-python fusion-ml.py --can can0 --dashboard-host RECEIVER_IP
-```
-
-Omit `--dashboard-host` to record locally without transmitting; use `--max-frames 60`
-for a bounded test. The default serial device is `/dev/ttyUSB0` at 921600 baud;
-override with `--lidar-device` or `--lidar-baud`. Run `--help` for model paths
-and geometry options. Runs are written to `fusion-runs/<timestamp>/fusion.jsonl`;
-`--snapshot-every` saves annotated JPEGs there. JSON lines include receipt
-timestamps, lane estimates, YOLO boxes, LiDAR scans, tracked objects and
-experimental planner output. They are not a synchronized raw-sensor replay.
-
-The default stationary mode assumes zero motion; **do not use it while moving**.
-`--can` reads VESC extended STATUS frames for IDs 1 and 2, using seven pole
-pairs, a 30:9 gear ratio, 9.5-inch wheels and a 0.8 m track. Both RPM signs are
-assumed positive forwards; verify these settings and configure `--left-sign`
-or `--right-sign` if needed. Missing/stale CAN makes motion and planning
-unavailable; yaw from wheel speeds is approximate and affected by slip.
-Camera FOV defaults to 70.4 degrees, height to 3.5 feet, and camera and lidar
-are assumed aligned on the centerline at the same forward position. The
-planner's kart dimensions remain experimental defaults, not measured values.
-The lidar reader includes only the front 180 degrees.
-
-The sender uses the dashboard's existing UDP LiDAR port 5601 and detection
-port 5602; on the receiving dashboard set `DASH_SENSOR_BIND_ADDRESS` to its
-Ethernet IP (or `0.0.0.0` on a trusted network). This requires the updated
-dashboard build; the old default binds only to localhost. Do not run competing
-feed producers or `DASH_BEV_DEMO`. UDP has no authentication. The current
-dashboard does not show the camera or lane image, and its detection feed does
-not automatically clear objects if the sender crashes or the network drops.
-
-Capture and serial reading run in background threads; the two models and
-tracker run sequentially on the newest frame. Slow inference can miss scans
-or prevent the tracker from maintaining objects. Boxes are not associated
-when the frame and latest scan receipt times differ by more than `--max-skew`
-(0.25 s by default), or the frame is too old. These timestamps are not
-camera-exposure or synchronized per-point timestamps, and passing the check
-does not guarantee synchronized sensor data. Check the console's ages and
-`box_match` status; a quiet or stale feed is not proof of a clear path.
+For the Pi bench launcher and its sensor feeds, see
+[Pi bench setup](experimental_emergency_braking_following/README.md#pi-bench-test-with-the-real-lidar-and-camera-no-carla).
+This is experimental stationary observation software, not a safety system.
 
 CARLA drives the dashboard through a virtual CAN bus (`vcan0`). The bridge
 ([carla_vesc_bridge.py](./carla_vesc_bridge.py)) sends VESC-style status frames

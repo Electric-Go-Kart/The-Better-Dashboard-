@@ -41,7 +41,15 @@ int main(int argc, char **argv)
     const quint16 lidarPort = freePort();
     LidarFeed lidar;
     require(lidar.listen(lidarPort), "lidar bind failed");
+    QList<QPointF> denseScan;
+    for (int i = 0; i < 30; ++i)
+        denseScan.append(QPointF(1.0 + i * 0.01, 0));
+    lidar.setScan(denseScan);
+    require(lidar.rawPoints() == denseScan && lidar.points().size() == 16,
+            "raw scan should retain points removed by sector limiting");
     lidar.setScan({QPointF(1, 0)});
+    require(lidar.rawPoints() == QList<QPointF>{QPointF(1, 0)},
+            "raw scan should be replaced on each update");
     wait(100);
     lidar.setScan({QPointF(0, 2)});
     require(lidar.points().size() == 2, "unrefreshed sectors were not retained");
@@ -56,6 +64,7 @@ int main(int argc, char **argv)
             "unrefreshed sector did not expire independently");
     wait(350);
     require(lidar.points().isEmpty(), "old returns were not cleared");
+    require(lidar.rawPoints().isEmpty(), "old raw scan was not cleared");
 
     QUdpSocket sender;
     sender.writeDatagram(QByteArray("abc"), QHostAddress::LocalHost, lidarPort);

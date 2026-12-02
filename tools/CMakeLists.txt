@@ -54,6 +54,7 @@ set_tests_properties(dashboardDrawerTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM
 
 add_executable(mlDebugWindowTest ml_debug_window_test.cpp
     ${BACKEND}/ml_debug_feed.cpp ${BACKEND}/ml_debug_feed.h
+    ${BACKEND}/lidarfeed.cpp ${BACKEND}/lidarfeed.h
     ${BACKEND}/plannerfeed.cpp ${BACKEND}/plannerfeed.h)
 target_include_directories(mlDebugWindowTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_compile_definitions(mlDebugWindowTest PRIVATE

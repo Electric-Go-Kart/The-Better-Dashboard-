@@ -142,6 +142,29 @@ options but rejects host, port and camera geometry overrides that would bypass i
 lane node. Use `--help` for launcher options. The lane camera geometry
 and 640x384 letterboxed ncnn export match the CARLA example below; adjust the scripts for a different setup.
 
+### Start bench mode at sensor Pi boot
+
+The provided `gokart-bench.service` runs the launcher as `user` from `/home/user/gokart-tools`, using the
+environment created by `uv sync` and sending to dashboard Ethernet address `192.168.77.1`. It retries
+failed starts every 10 seconds. Edit the service before installing if the username, paths, or address differ.
+Do not install it until the Pi power supply is stable and the manual bench command above works.
+
+On the sensor Pi, after copying the updated `tools/` tree and model files and running `uv sync`:
+
+    sudo install -m 0644 experimental_emergency_braking_following/gokart-bench.service /etc/systemd/system/gokart-bench.service
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now gokart-bench.service
+    systemctl status gokart-bench.service
+    journalctl -u gokart-bench.service -f
+
+Stop it before running a manual launcher; both would compete for the same sensors and UDP ports:
+
+    sudo systemctl stop gokart-bench.service
+
+To disable automatic startup, run `sudo systemctl disable --now gokart-bench.service`. After editing the
+installed unit, run `sudo systemctl daemon-reload` and `sudo systemctl restart gokart-bench.service`.
+This is still stationary bench mode: automatic startup does not make it safe to use while moving.
+
 Connect the two Pis with Ethernet on a trusted private network and configure an IP address on each end.
 For a direct cable with no DHCP server, for example, configure the model Pi as `192.168.77.2/24` and the
 dashboard Pi as `192.168.77.1/24` on their Ethernet interfaces, with no gateway required for this link.
@@ -176,10 +199,11 @@ actuator; the dashboard shows the planner's steer, throttle and brake as read-ou
 ### ML sensor debug window
 
 With the bridge, lane node, YOLO node and Pi planner running, open **Settings -> ML Sensor Debug** on the
-desktop dashboard. The Pi host defaults to `pi-4-test`; enter its IPv4 address and click **Connect** if the
-hostname does not resolve. The camera shows the TwinLiteNet drivable mask in green and lane mask in red;
+desktop dashboard. The Pi host defaults to `192.168.77.2`; enter a different address and click **Connect**
+if the sensor Pi's address changes. The camera shows the TwinLiteNet drivable mask in green and lane mask in red;
 yellow boxes are the latest YOLO results, which are not synchronized with the segmentation frame. The
-top-down lidar shows the planner's existing filtered/downsampled points, not the raw sensor scan.
+top-down lidar shows the latest scan received by the dashboard on UDP 5601, without planner or dashboard
+sector downsampling. The sensor bridge still applies its configured distance limits and angular masks.
 
 The window requests debug data from the Pi on UDP 5620 (segmentation) and 5622 (YOLO). Replies use the
 dashboard's ephemeral UDP port. The Pi sends these extra images and boxes only while the window renews
@@ -204,8 +228,8 @@ autopilot is not a safety guarantee, and has not been validated as a safe fallba
 
 1. Connect the Pi and desktop over a trusted wired LAN; find their actual addresses. UDP has no authentication
    or encryption: do not expose these ports to an untrusted network.
-2. Copy the updated `tools` tree to the Pi. This includes the root-level `stl27l_decoder.py` shared by
-   `fusion-ml.py` and `pi_sensor_bridge.py`; do not copy only either script. For example, from the project root
+2. Copy the updated `tools` tree to the Pi. This includes the root-level `stl27l_decoder.py` used by
+   `pi_sensor_bridge.py`; do not copy only the bridge script. For example, from the project root
    (without replacing Pi model files):
 
        rsync -av --exclude='.venv*' --exclude='__pycache__/' --exclude='twinlite_ncnn/out/' \

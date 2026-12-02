@@ -47,28 +47,6 @@ class STL27LPacketDecoderTests(unittest.TestCase):
         self.assertEqual(decoded[0].end_angle, 100)
         self.assertEqual(decoded[0].distances_mm, tuple(range(12)))
 
-    def test_fusion_forward_range_distance_boundaries_and_point_limit(self):
-        fusion_spec = importlib.util.spec_from_file_location("fusion_ml", TOOLS / "fusion-ml.py")
-        fusion = importlib.util.module_from_spec(fusion_spec)
-        fusion_spec.loader.exec_module(fusion)
-
-        decoder = fusion.LidarDecoder()
-        ranges = [49, 50, 25000, 25001] + [1000] * 8
-        scans = decoder.feed(packet(0, 0, ranges))
-        self.assertEqual(scans, [])
-        self.assertEqual(len(decoder.points), 10)
-        self.assertTrue(all(x >= 0 for x, _ in decoder.points))
-        self.assertEqual(decoder.points[0], (0.05, 0.0))
-        self.assertEqual(decoder.points[1], (25.0, 0.0))
-        invalid_angles = fusion.LidarDecoder()
-        invalid_angles.feed(packet(36000, 36000, [1000] * 12))
-        self.assertEqual(invalid_angles.points, [])
-
-        limited = fusion.LidarDecoder()
-        limited.points = [(0.0, 0.0)] * 10000
-        with self.assertRaisesRegex(RuntimeError, "too many points"):
-            limited.feed(packet(0, 0, [1000] * 12))
-
     def test_bridge_configuration_wire_format_and_udp_destinations(self):
         args = SimpleNamespace(min_m=0.5, max_m=1.0, mask=[(2.0, 4.0)], mirrored=True,
                                lidar_yaw=90.0, planner_host="planner", lidar_port=5611,

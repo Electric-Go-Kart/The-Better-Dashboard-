@@ -5,12 +5,12 @@ import "./dashboard/KartGeometry.js" as Geo
 
 Item {
     id: root
+    objectName: "kartSeesPage"
     width: 800
     height: 480
-    property bool inDrawer: false
-    signal closeRequested()
 
     readonly property real rangeM: Geo.rangeM
+    readonly property real laneProjectionM: Geo.laneProjectionM
     readonly property real dangerM: Geo.dangerM
     readonly property real cautionM: Geo.cautionM
     readonly property real fovDeg: Geo.cameraFovDeg
@@ -20,16 +20,14 @@ Item {
         return Geo.formatDistance(metres, imperial, approximate)
     }
 
-    // Kart sits below centre so the forward (camera) side gets most of the space.
+    // Keep the rear of the kart visible while giving the forward scan the most space.
     readonly property real kartX: bev.width / 2
-    readonly property real kartY: bev.height * 0.62
-    readonly property real pxPerM: (kartY - 12) / rangeM
+    readonly property real kartY: bev.height - 8 - Geo.kartRearM() * pxPerM
+    readonly property real pxPerM: 0.7 * Math.max(0, Math.min(
+        (bev.height - 20) / (rangeM + Geo.kartRearM()),
+        (bev.width / 2 - 12) / rangeM))
 
     function goBack() {
-        if (inDrawer) {
-            closeRequested()
-            return
-        }
         const stack = StackView.view
         if (stack && stack.depth > 1) {
             stack.pop()
@@ -59,20 +57,20 @@ Item {
 
         Text {
             anchors.left: parent.left
-            anchors.leftMargin: root.inDrawer ? 14 : 24
+            anchors.leftMargin: 24
             anchors.verticalCenter: parent.verticalCenter
             text: "What The Kart Sees"
             color: Theme.textPrimary
-            font.pixelSize: root.inDrawer ? 24 : 34
+            font.pixelSize: 34
             font.bold: true
         }
 
         Rectangle {
             id: closestBadge
             anchors.right: backButton.left
-            anchors.rightMargin: root.inDrawer ? 8 : 16
+            anchors.rightMargin: 16
             anchors.verticalCenter: parent.verticalCenter
-            width: root.inDrawer ? 145 : 170
+            width: 170
             height: 46
             radius: 10
             color: "#0f1c18"
@@ -85,7 +83,7 @@ Item {
                       ? "Closest " + root.fmt(detectionModel.closestDistance, false)
                       : "Clear"
                 color: Theme.textPrimary
-                font.pixelSize: root.inDrawer ? 16 : 20
+                font.pixelSize: 20
                 font.bold: true
             }
         }
@@ -94,11 +92,11 @@ Item {
             id: backButton
             objectName: "kartSeesClose"
             anchors.right: parent.right
-            anchors.rightMargin: root.inDrawer ? 14 : 24
+            anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
-            width: root.inDrawer ? 90 : 136
+            width: 136
             height: 46
-            text: root.inDrawer ? "Close" : "Back"
+            text: "Back"
             onClicked: root.goBack()
 
             background: Rectangle {
@@ -145,14 +143,14 @@ Item {
                 ctx.closePath()
                 ctx.fill()
 
-                const rings = [root.dangerM, root.cautionM, root.rangeM]
-                const colors = ["#ff7b7b", "#f2bf63", "#3b524a"]
+                const rings = [root.dangerM, root.cautionM, root.laneProjectionM, root.rangeM]
+                const colors = ["#ff7b7b", "#f2bf63", "#82a9a0", "#3b524a"]
                 ctx.lineWidth = 1
                 for (let i = 0; i < rings.length; ++i) {
                     ctx.strokeStyle = colors[i]
                     ctx.globalAlpha = i < 2 ? 0.55 : 1.0
                     ctx.beginPath()
-                    ctx.arc(cx, cy, rings[i] * s, 0, Math.PI * 2)
+                    ctx.arc(cx, cy, rings[i] * s, Math.PI, 2 * Math.PI)
                     ctx.stroke()
                 }
                 ctx.globalAlpha = 1.0
@@ -166,22 +164,15 @@ Item {
                 ctx.lineTo(cx - Math.sin(half) * reach, cy - Math.cos(half) * reach)
                 ctx.stroke()
 
-                // Centre line splits the left and right camera regions.
-                ctx.setLineDash([6, 5])
-                ctx.beginPath()
-                ctx.moveTo(cx, cy)
-                ctx.lineTo(cx, cy - reach)
-                ctx.stroke()
-                ctx.setLineDash([])
-
                 ctx.fillStyle = "#87a396"
                 ctx.font = "12px sans-serif"
                 ctx.fillText(root.fmt(root.dangerM, false), cx + 4, cy - root.dangerM * s - 3)
                 ctx.fillText(root.fmt(root.cautionM, false), cx + 4, cy - root.cautionM * s - 3)
+                ctx.fillText(root.fmt(root.laneProjectionM, false) + " lane reference",
+                             cx + 4, cy - root.laneProjectionM * s - 3)
                 ctx.fillText(root.fmt(root.rangeM, false), cx + 4, cy - root.rangeM * s - 3)
                 ctx.font = "bold 13px sans-serif"
-                ctx.fillText("L CAM", cx - Math.sin(half * 0.8) * reach * 0.93 - 8, cy - Math.cos(half * 0.8) * reach * 0.93 + 14)
-                ctx.fillText("R CAM", cx + Math.sin(half * 0.8) * reach * 0.93 - 24, cy - Math.cos(half * 0.8) * reach * 0.93 + 14)
+                ctx.fillText("CAM", cx - 14, cy - reach + 14)
             }
 
             Connections {
@@ -271,8 +262,96 @@ Item {
                 const pts = lidarFeed.points
                 const s = root.pxPerM
                 for (let i = 0; i < pts.length; ++i) {
-                    ctx.fillRect(root.kartX + pts[i].y * s - 1, root.kartY - pts[i].x * s - 1, 2, 2)
+                    if (pts[i].x >= 0)
+                        ctx.fillRect(root.kartX + pts[i].y * s - 1, root.kartY - pts[i].x * s - 1, 2, 2)
                 }
+            }
+        }
+
+        Item {
+            id: controlIndicator
+            objectName: "plannerControlIndicator"
+            anchors.fill: parent
+            z: 1
+
+            readonly property var state: plannerFeed.state
+            readonly property bool steeringAvailable: plannerFeed.streaming && !!state.lane
+                && state.lane.valid === true && typeof state.steer === "number"
+                && isFinite(state.steer) && state.steer >= -1 && state.steer <= 1
+            readonly property bool pedalsAvailable: plannerFeed.streaming
+                && typeof state.throttle === "number" && isFinite(state.throttle)
+                && state.throttle >= 0 && state.throttle <= 1
+                && typeof state.brake === "number" && isFinite(state.brake)
+                && state.brake >= 0 && state.brake <= 1
+            readonly property real gapM: (root.rangeM - root.laneProjectionM) / 2
+            readonly property real radius: (root.rangeM + 1.5 * gapM) * root.pxPerM
+            readonly property real thickness: gapM * root.pxPerM
+            readonly property real dotAngle: -Math.PI / 2
+                + (steeringAvailable ? state.steer : 0) * 35 * Math.PI / 180
+            readonly property color throttleColor: Theme.csuGreenBright
+            readonly property color brakeColor: "#c1121f"
+            readonly property color stripColor: {
+                if (!pedalsAvailable) return "#000000"
+                const color = state.brake > 0 ? brakeColor : throttleColor
+                const level = state.brake > 0 ? state.brake : state.throttle
+                return Qt.rgba(color.r * level, color.g * level, color.b * level, 1)
+            }
+            readonly property string status: !plannerFeed.streaming ? "PLANNER OFFLINE"
+                : !steeringAvailable && !pedalsAvailable ? "CONTROL DATA UNAVAILABLE"
+                : !steeringAvailable ? "STEERING UNAVAILABLE"
+                : !pedalsAvailable ? "PEDAL DATA UNAVAILABLE" : "PLANNED CONTROL"
+
+            Canvas {
+                id: controlArc
+                anchors.fill: parent
+                onPaint: {
+                    const ctx = getContext("2d")
+                    ctx.reset()
+                    if (controlIndicator.thickness <= 0) return
+                    ctx.beginPath()
+                    ctx.arc(root.kartX, root.kartY, controlIndicator.radius,
+                            -Math.PI / 2 - 35 * Math.PI / 180,
+                            -Math.PI / 2 + 35 * Math.PI / 180)
+                    ctx.strokeStyle = Theme.csuGold
+                    ctx.lineWidth = controlIndicator.thickness
+                    ctx.lineCap = "round"
+                    ctx.stroke()
+                    if (controlIndicator.thickness > 4) {
+                        ctx.strokeStyle = controlIndicator.stripColor
+                        ctx.lineWidth = controlIndicator.thickness - 4
+                        ctx.stroke()
+                    }
+                    if (controlIndicator.steeringAvailable) {
+                        // source-atop clips the gold line to the strip, including its rounded ends
+                        const half = 15 / controlIndicator.radius
+                        ctx.globalCompositeOperation = "source-atop"
+                        ctx.beginPath()
+                        ctx.arc(root.kartX, root.kartY, controlIndicator.radius,
+                                controlIndicator.dotAngle - half, controlIndicator.dotAngle + half)
+                        ctx.strokeStyle = Theme.csuGold
+                        ctx.lineWidth = controlIndicator.thickness + 4
+                        ctx.lineCap = "butt"
+                        ctx.stroke()
+                    }
+                }
+                Connections {
+                    target: controlIndicator
+                    function onStripColorChanged() { controlArc.requestPaint() }
+                    function onDotAngleChanged() { controlArc.requestPaint() }
+                    function onSteeringAvailableChanged() { controlArc.requestPaint() }
+                }
+            }
+
+            Rectangle {
+                objectName: "plannerSteeringLine"
+                visible: controlIndicator.steeringAvailable
+                width: 30
+                height: controlIndicator.thickness
+                color: "transparent"
+                x: root.kartX + controlIndicator.radius * Math.cos(controlIndicator.dotAngle) - width / 2
+                y: root.kartY + controlIndicator.radius * Math.sin(controlIndicator.dotAngle) - height / 2
+                rotation: (controlIndicator.dotAngle + Math.PI / 2) * 180 / Math.PI
+
             }
         }
 
@@ -416,28 +495,45 @@ Item {
         }
 
         Rectangle {
+            id: plannerPanel
+            objectName: "plannerMetrics"
+            property bool expanded: false
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.top: parent.top
             anchors.topMargin: 12
-            width: 220
-            height: metrics.implicitHeight + 20
+            width: 190
+            height: metrics.implicitHeight + 16
             radius: 8
-            color: "#d91b3028"
-            border.color: "#5f7f72"
+            color: Theme.panelDark
+            border.color: Theme.csuGold
 
             Column {
                 id: metrics
                 anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.margins: 10
+                anchors.margins: 8
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 3
+                spacing: 1
+                Row {
+                    spacing: 5
+                    Text {
+                        text: plannerPanel.expanded ? "▾" : "▸"
+                        color: Theme.csuGold
+                        font.pixelSize: 12
+                    }
+                    Text {
+                        text: plannerFeed.streaming ? "PLANNER LIVE" : "PLANNER OFFLINE"
+                        color: plannerFeed.streaming ? Theme.success : Theme.textMuted
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+                }
                 Text {
-                    text: plannerFeed.streaming ? "PLANNER LIVE" : "PLANNER OFFLINE"
-                    color: plannerFeed.streaming ? Theme.success : Theme.textMuted
-                    font.pixelSize: 14
-                    font.bold: true
+                    visible: plannerFeed.streaming && controlIndicator.status !== "PLANNED CONTROL"
+                    text: visible ? controlIndicator.status : ""
+                    color: Theme.textMuted
+                    font.pixelSize: 11
                 }
                 Repeater {
                     model: {
@@ -463,11 +559,17 @@ Item {
                     }
                     delegate: Text {
                         required property string modelData
+                        visible: plannerPanel.expanded
                         text: modelData
                         color: Theme.textPrimary
-                        font.pixelSize: 13
+                        font.pixelSize: 11
                     }
                 }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: plannerPanel.expanded = !plannerPanel.expanded
             }
         }
     }

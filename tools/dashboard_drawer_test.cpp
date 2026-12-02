@@ -4,10 +4,12 @@
 
 #include <QAbstractListModel>
 #include <QGuiApplication>
+#include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QSignalSpy>
 #include <QTest>
 
 class EmptyDetections : public QAbstractListModel
@@ -38,23 +40,51 @@ int main(int argc, char **argv)
     view.rootContext()->setContextProperty("plannerFeed", &planner);
     view.rootContext()->setContextProperty("detectionModel", &detections);
     view.rootContext()->setContextProperty("uiSweepTestEnabled", false);
-    view.setSource(QUrl::fromLocalFile(QStringLiteral(APP_PATH)));
-    if (view.status() != QQuickView::Ready) qFatal("dashboard failed to load");
+    const QUrl appUrl = QUrl::fromLocalFile(QStringLiteral(APP_PATH));
+    QQmlComponent component(view.engine());
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import "." as Dashboard
+        StackView {
+            id: stack
+            width: 800
+            height: 480
+            initialItem: Dashboard.App { stackView: stack }
+        }
+    )", appUrl);
+    QObject *root = component.create();
+    if (!root) {
+        qWarning() << component.errors();
+        qFatal("dashboard failed to load");
+    }
+    view.setContent(appUrl, &component, root);
     view.show();
     QTest::qWait(300);
     auto *button = view.rootObject()->findChild<QQuickItem *>("openKartSees");
-    auto *drawer = view.rootObject()->findChild<QObject *>("kartSeesDrawer");
-    if (!button || !drawer) qFatal("drawer controls not found");
+    if (!button) qFatal("kart view button not found");
+    QSignalSpy clicks(button, SIGNAL(clicked()));
     QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
                       button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).toPoint());
     QTest::qWait(500);
-    if (!drawer->property("opened").toBool()) qFatal("main dash button did not open drawer");
-    auto *close = drawer->findChild<QQuickItem *>("kartSeesClose");
-    if (!close) qFatal("drawer close button not found");
+    if (view.rootObject()->property("depth").toInt() != 2)
+        qFatal("main dash button did not open full page (depth %d, clicks %lld, button visible %d, view %dx%d, button at %.0f,%.0f)",
+               view.rootObject()->property("depth").toInt(), static_cast<long long>(clicks.size()), button->isVisible(), view.width(), view.height(),
+               button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).x(),
+               button->mapToScene(QPointF(button->width() / 2, button->height() / 2)).y());
+    auto *page = view.rootObject()->findChild<QQuickItem *>("kartSeesPage");
+    if (!page || page->width() != view.width() || page->height() != view.height())
+        qFatal("kart view did not fill the window");
+    if (qAbs(page->property("fovDeg").toDouble() - 70.4) > 0.001)
+        qFatal("kart view does not show the centre camera field of view");
+    auto *close = page->findChild<QQuickItem *>("kartSeesClose");
+    if (!close || close->property("text").toString() != "Back")
+        qFatal("full-page back button not found");
     QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
                       close->mapToScene(QPointF(close->width() / 2, close->height() / 2)).toPoint());
     QTest::qWait(500);
-    if (drawer->property("visible").toBool()) qFatal("drawer did not close");
+    if (view.rootObject()->property("depth").toInt() != 1)
+        qFatal("back button did not return to the dashboard");
     return 0;
 }
 

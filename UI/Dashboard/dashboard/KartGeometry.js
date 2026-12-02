@@ -7,11 +7,13 @@ var kartWidthM = 1.5
 var lidarBehindCentreM = 0.5
 
 var rangeM = 20
+// Approximate forward extent of the default lane estimator's projected grid.
+var laneProjectionM = 15
 var dangerM = 5
 var cautionM = 10
 
-// Combined horizontal field of view of the two cameras (split down the centre line).
-var cameraFovDeg = 160
+// Horizontal field of view of the centre camera.
+var cameraFovDeg = 70.4
 
 // Kart-body rectangle relative to the lidar (x forward, y right).
 function kartFrontM() { return kartLengthM / 2 + lidarBehindCentreM }

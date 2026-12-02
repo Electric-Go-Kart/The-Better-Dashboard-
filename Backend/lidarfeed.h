@@ -15,6 +15,7 @@ class LidarFeed : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QList<QPointF> points READ points NOTIFY pointsChanged)
+    Q_PROPERTY(QList<QPointF> rawPoints READ rawPoints NOTIFY rawPointsChanged)
     Q_PROPERTY(bool streaming READ streaming NOTIFY streamingChanged)
 
 public:
@@ -23,10 +24,12 @@ public:
     bool listen(quint16 port, const QHostAddress &address = QHostAddress::LocalHost);
     void setScan(const QList<QPointF> &scan);
     QList<QPointF> points() const { return m_points; }
+    QList<QPointF> rawPoints() const { return m_rawPoints; }
     bool streaming() const { return m_streaming; }
 
 signals:
     void pointsChanged();
+    void rawPointsChanged();
     void streamingChanged();
 
 private:
@@ -45,5 +48,6 @@ private:
     QElapsedTimer m_clock;
     std::array<Sector, AngleBins> m_sectors;
     QList<QPointF> m_points;
+    QList<QPointF> m_rawPoints;
     bool m_streaming = false;
 };

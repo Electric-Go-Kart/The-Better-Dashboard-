@@ -56,7 +56,16 @@ Item {
         width: 68
         height: 54
         text: "KART\nVIEW"
-        onClicked: kartSeesDrawer.open()
+        onClicked: {
+            const navStack = StackView.view ? StackView.view : root.stackView
+            if (navStack) {
+                navStack.push("WhatTheKartSeesPage.qml")
+            } else {
+                root.transientMessage = "Navigation unavailable"
+                root.transientVisible = true
+                transientMessageTimer.restart()
+            }
+        }
 
         background: Rectangle {
             radius: 8
@@ -71,24 +80,6 @@ Item {
             font.bold: true
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-        }
-    }
-
-    Drawer {
-        id: kartSeesDrawer
-        objectName: "kartSeesDrawer"
-        edge: Qt.RightEdge
-        width: Math.min(root.width, 640)
-        height: root.height
-        padding: 0
-        modal: false
-        dim: false
-        closePolicy: Popup.CloseOnEscape
-
-        WhatTheKartSeesPage {
-            anchors.fill: parent
-            inDrawer: true
-            onCloseRequested: kartSeesDrawer.close()
         }
     }
 
