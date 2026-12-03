@@ -57,35 +57,15 @@ drawn forward of that origin by `kartLength/2 - lidarBehindCentre`.
 Distances are measured from the lidar to the object's nearest edge (CARLA ground truth) or
 nearest cluster point (real pipeline), not from the kart's bumper.
 
-Environment variables on the dash:
+Feed ports, packet formats, and bind settings are maintained in the
+[dashboard data-interface reference](data-interfaces.md). `DASH_BEV_DEMO=1`
+shows moving fake objects without any bridge.
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `DASH_DETECTION_PORT` | 5602 | UDP port for detections |
-| `DASH_LIDAR_PORT` | 5601 | UDP port for raw lidar scans |
-| `DASH_CAMERA_PORT` | 5600 | UDP port for camera JPEG frames |
-| `DASH_PLANNER_PORT` | 5609 | UDP port for experimental planner debug data |
-| `DASH_BEV_DEMO` | 0 | `1` shows moving fake objects without any bridge |
+## 4. Detection data and rendering
 
-## 4. Data contract
-
-One JSON datagram per tick to `127.0.0.1:5602`. x is metres forward of the lidar, y is metres
-to the right.
-
-```json
-{"objects": [
-  {"id": 12, "class": "person", "x": 7.0, "y": -2.0, "d": 7.3,
-   "src": "fused", "vx": 0.4, "vy": 1.1, "conf": 0.9}
-]}
-```
-
-| Field | Values |
-|---|---|
-| `class` | `person`, `vehicle`, `cone`, `bike`, `pole/barrier`, `unknown` |
-| `src` | `fused` (camera class plus lidar distance), `camera` (class, distance estimated), `lidar` (unknown) |
-| `d` | Distance in metres. Optional, computed from x and y if missing. |
-| `vx`, `vy` | Velocity in m/s in the kart frame. Optional. |
-| `id` | Stable per object. Keep it when an unknown becomes classified. |
+Detection packets follow the JSON contract in the
+[dashboard data-interface reference](data-interfaces.md). Keep object IDs
+stable when an unknown object becomes classified.
 
 Receiver: [detectionfeed.cpp](../Backend/detectionfeed.cpp). It keeps only the newest datagram
 and updates [detectionmodel.cpp](../Backend/detectionmodel.cpp). When the set of IDs is
@@ -94,8 +74,8 @@ unchanged, rows are updated in place so QML delegates and animations are not rec
 Page: [WhatTheKartSeesPage.qml](../UI/Dashboard/WhatTheKartSeesPage.qml). Icons:
 [DetectionIcon.qml](../UI/Dashboard/DetectionIcon.qml).
 
-The experimental planner sends a separate copy of the `eb_view.py` debug packet to port 5609,
-so both views can run together. The overlay is an estimate, not a measured road boundary or
+The planner sends a debug packet to the dashboard on port 5609.
+The overlay is an estimate, not a measured road boundary or
 a safety guarantee. The dashboard clears it after one second without a valid packet. LiDAR dots
 always use the dashboard's own raw feed, independently of the planner. Returns are refreshed
 by bearing and expire after 0.5 seconds without a replacement. They are not motion-compensated,
@@ -108,11 +88,11 @@ restrict access with a firewall; UDP messages are unauthenticated.
 
 ## 5. CARLA test setup (desktop)
 
-The bridge [carla_vesc_bridge.py](../tools/carla_vesc_bridge.py) now sends:
+The bridge [carla_vesc_bridge.py](../ml-tools/ingest/simulated/carla/carla_vesc_bridge.py) now sends:
 
 - CAN status frames (as before)
-- Camera JPEG frames to 5600 and lidar scans to 5601
-- Ground-truth objects to 5602 at 25 Hz
+- Camera, LiDAR, and detection feeds using the
+  [dashboard data-interface contract](data-interfaces.md)
 
 Ground truth rules:
 - Actors within range (20 m, measured to the nearest edge) are reported.

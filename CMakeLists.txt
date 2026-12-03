@@ -17,9 +17,7 @@ qt_add_qml_module(appQMLCDash
     VERSION 1.0
     QML_FILES
     Main.qml
-        #SOURCES dashboardcontroller.h dashboardcontroller.cpp
         SOURCES
-            test.h test.cpp
             Backend/cancontroller.h Backend/cancontroller.cpp
             Backend/camerafeed.h Backend/camerafeed.cpp
             Backend/ml_debug_feed.h Backend/ml_debug_feed.cpp
@@ -28,6 +26,8 @@ qt_add_qml_module(appQMLCDash
             Backend/stl27lreader.h Backend/stl27lreader.cpp
             Backend/detectionmodel.h Backend/detectionmodel.cpp
             Backend/detectionfeed.h Backend/detectionfeed.cpp
+            Backend/latencyprotocol.h
+            Backend/latencyfeed.h Backend/latencyfeed.cpp
             Backend/dashboardcontroller.h Backend/dashboardcontroller.cpp
             Backend/drivestatemanager.h Backend/drivestatemanager.cpp
             Backend/motordataprocessor.h Backend/motordataprocessor.cpp
@@ -38,6 +38,7 @@ qt_add_qml_module(appQMLCDash
             UI/Dashboard/MlDebugWindow.qml
             UI/Dashboard/VehicleExplorerPage.qml
             UI/Dashboard/WhatTheKartSeesPage.qml
+            UI/Dashboard/LatencyPanel.qml
             UI/Dashboard/DetectionIcon.qml
             UI/Dashboard/dashboard/BatteryGauge.ui.qml
             UI/Dashboard/dashboard/CurrentDraw.ui.qml
@@ -53,9 +54,6 @@ qt_add_qml_module(appQMLCDash
         RESOURCES UI/Dashboard/images/CSU-Ram-Rev.png
                   UI/Dashboard/dashboard/Theme.js
                   UI/Dashboard/dashboard/KartGeometry.js
-
-        #QML_FILES Speedometer.qml
-        #QML_FILES Dashboard.qml
 )
 
 target_include_directories(appQMLCDash PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Backend)

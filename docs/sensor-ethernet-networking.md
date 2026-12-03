@@ -45,5 +45,5 @@ See [Boot2Qt deployment](boot2qt-can-deployment.md) for bind settings.
 
 Start the sensor launcher with `--dashboard-host 192.168.77.1` and use
 `192.168.77.2` as the ML Debug host. The launcher, boot service and model setup are documented
-in [Pi bench setup](../tools/experimental_emergency_braking_following/README.md#pi-bench-test-with-the-real-lidar-and-camera-no-carla).
+in [Pi bench setup](../ml-tools/process/emergency_braking_following/README.md#pi-bench-test-with-the-real-lidar-and-camera-no-carla).
 Ethernet configuration alone does not automatically start the sensor launcher.

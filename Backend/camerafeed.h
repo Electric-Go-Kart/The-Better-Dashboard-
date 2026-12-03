@@ -31,7 +31,7 @@ private:
     QImage m_image;
 };
 
-// Receives one JPEG per UDP datagram (sent by tools/carla_vesc_bridge.py).
+// Receives one JPEG per UDP datagram (sent by ml-tools/ingest/simulated/carla/carla_vesc_bridge.py).
 class CameraFeed : public QObject
 {
     Q_OBJECT
