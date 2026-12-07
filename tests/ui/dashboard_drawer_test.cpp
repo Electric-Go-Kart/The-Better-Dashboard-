@@ -23,6 +23,13 @@ public:
     bool demo() const { return false; }
 };
 
+class EmptyDebug : public QObject
+{
+    Q_OBJECT
+public:
+    Q_INVOKABLE void stop() {}
+};
+
 int main(int argc, char **argv)
 {
     QGuiApplication app(argc, argv);
@@ -33,11 +40,16 @@ int main(int argc, char **argv)
     LidarFeed lidar;
     PlannerFeed planner;
     EmptyDetections detections;
+    EmptyDebug debug;
     QQuickView view;
     view.rootContext()->setContextProperty("dashboardController", &controller);
     view.rootContext()->setContextProperty("lidarFeed", &lidar);
     view.rootContext()->setContextProperty("plannerFeed", &planner);
     view.rootContext()->setContextProperty("detectionModel", &detections);
+    view.rootContext()->setContextProperty("canController",
+        QVariantMap{{"debugFramesEnabled", false}, {"debugFrameLog", ""}});
+    view.rootContext()->setContextProperty("mlDebugFeed", &debug);
+    view.rootContext()->setContextProperty("simulationSettingsUnlocked", false);
     view.rootContext()->setContextProperty("uiSweepTestEnabled", false);
     const QUrl appUrl = QUrl::fromLocalFile(QStringLiteral(APP_PATH));
     QQmlComponent component(view.engine());
@@ -60,6 +72,28 @@ int main(int argc, char **argv)
     view.setContent(appUrl, &component, root);
     view.show();
     QTest::qWait(300);
+    auto *mainDashboard = view.rootObject()->findChild<QObject *>("mainDashboard");
+    if (!mainDashboard || !QMetaObject::invokeMethod(mainDashboard, "settingsRequested"))
+        qFatal("settings request failed");
+    QTest::qWait(100);
+    if (view.rootObject()->property("depth").toInt() != 1)
+        qFatal("settings should remain locked at speed");
+    view.rootContext()->setContextProperty("simulationSettingsUnlocked", true);
+    if (!QMetaObject::invokeMethod(mainDashboard, "settingsRequested"))
+        qFatal("simulation settings request failed");
+    QTest::qWait(500);
+    if (view.rootObject()->property("depth").toInt() != 2
+        || !view.rootObject()->findChild<QObject *>("openLatency"))
+        qFatal("simulation override did not open settings at speed");
+    if (controller.settingsAccessAllowed())
+        qFatal("simulation override changed the real speed restriction");
+    auto *settingsReturn = view.rootObject()->findChild<QObject *>("returnToMainDash");
+    if (!settingsReturn || !QMetaObject::invokeMethod(settingsReturn, "clicked"))
+        qFatal("could not return from settings");
+    QTest::qWait(500);
+    if (view.rootObject()->property("depth").toInt() != 1)
+        qFatal("settings did not close");
+    view.rootContext()->setContextProperty("simulationSettingsUnlocked", false);
     auto *button = view.rootObject()->findChild<QQuickItem *>("openKartSees");
     if (!button) qFatal("kart view button not found");
     QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,

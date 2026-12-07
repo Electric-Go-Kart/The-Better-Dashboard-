@@ -283,6 +283,7 @@ Item {
             Row {
                 spacing: 16
                 Button {
+                    objectName: "returnToMainDash"
                     text: "Return To Main Dash"
                     width: 280
                     height: 58

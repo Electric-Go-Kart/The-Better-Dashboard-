@@ -28,7 +28,7 @@ from optional_debug import start_latency_publisher
 from stl27l_decoder import STL27LPacketDecoder, crc8
 import seg_lane_node as lane_node
 from eb_core import (
-    Odometry, Params, Planner, PointWindow, Tracker, apply_boxes, cluster,
+    Odometry, Params, Planner, PointWindow, Tracker, apply_boxes, cluster, dashboard_objects,
 )
 
 
@@ -152,19 +152,6 @@ def make_boxes(detections, width, height):
          "v0": float(y), "v1": float(y + h)}
         for score, cls, x, y, w, h in detections if cls in ml.COCO_TO_BEV
     ]}
-
-
-def dashboard_objects(tracks):
-    objects = []
-    for t in tracks:
-        if t.pts_k is None or len(t.pts_k) == 0 or t.hits < 2:
-            continue
-        x, y = (float(v) for v in t.pts_k.mean(axis=0))
-        objects.append({"id": t.id, "class": t.cls, "x": x, "y": y, "d": math.hypot(x, y),
-                        "vx": float(t.vel_k[0]), "vy": float(t.vel_k[1]),
-                        "src": "lidar" if t.cls == "unknown" else "fused",
-                        "conf": min(1.0, max(t.votes.values(), default=0.0))})
-    return objects
 
 
 def parser():

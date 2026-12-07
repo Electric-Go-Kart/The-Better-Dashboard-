@@ -34,9 +34,15 @@ from carla_vesc_bridge import CameraStreamer, LidarStreamer, OdomStreamer, attac
 from lane_controllers import PurePursuit  # noqa: E402
 from lane_drive import LaneState, truth  # noqa: E402
 from eb_core import (Odometry, Params, Planner, PointWindow, SpeedController, Tracker, apply_boxes,  # noqa: E402
-                     cluster)
+                     cluster, dashboard_objects)
 
 SCENARIOS = ("none", "lead-stop", "lead-slow", "ped-cross", "ped-sidewalk")
+
+
+def send_dashboard_detections(sock, port, tracks, lidar_fresh):
+    objects = dashboard_objects(tracks) if lidar_fresh else []
+    packet = json.dumps({"objects": objects}, allow_nan=False).encode()
+    sock.sendto(packet, ("127.0.0.1", port))
 
 
 class Tee:
@@ -200,7 +206,13 @@ def main():
     ap.add_argument("--pi-host", default="127.0.0.1", help="where the lane / vision nodes run (the Pi's IP); camera and odometry are sent there")
     ap.add_argument("--debug-port", type=int, default=5608, help="UDP port for planner debug data (0 = off)")
     ap.add_argument("--dashboard-debug-port", type=int, default=5609, help="dashboard planner feed (0 = off)")
+    ap.add_argument("--dashboard-detection-port", type=int, default=0,
+                    help="send LiDAR tracks as dashboard detections (0 = off)")
     a = ap.parse_args()
+    if not 0 <= a.dashboard_detection_port <= 65535:
+        ap.error("dashboard detection port must be between 0 and 65535")
+    if a.dashboard_detection_port and a.dashboard_detection_port in (a.debug_port, a.dashboard_debug_port):
+        ap.error("dashboard detection port must differ from planner debug ports")
 
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -259,7 +271,8 @@ def main():
     col = world.spawn_actor(world.get_blueprint_library().find("sensor.other.collision"), carla.Transform(), attach_to=hero)
     col.listen(lambda e: collisions.append((time.time(), e.other_actor.type_id)))
 
-    dbg_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.debug_port or a.dashboard_debug_port else None
+    dbg_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if (
+        a.debug_port or a.dashboard_debug_port or a.dashboard_detection_port) else None
     odom = OdomStreamer(a.pi_host, a.odom_port, a.wheel_radius, 0.02) if a.odom_port else None
     lane_rx = LaneState(a.state_port)
     boxes_rx = LaneState(a.boxes_port)
@@ -283,18 +296,18 @@ def main():
     log.writerow(["t", "speed", "steer", "throttle", "brake", "state", "v_target", "a_req", "gap", "nudge", "tracks", "classes",
                   "lidar_age", "lane_valid", "true_offset", "dist_true", "collision"])
     rows = []
-    if not a.truth_lane:
-        print("waiting for lane state (seg_lane_node.py) ...")
-        t_wait = time.time()
-        while lane_rx.msg is None and time.time() - t_wait < 120:
-            lane_rx.poll()
-            time.sleep(0.1)
-    steer, last_valid, nudge_f = 0.0, time.time(), 0.0
-    t0 = last = time.time()
-    period = 1.0 / a.hz
-    box_seen, box_n = 0.0, 0
-    n_col = 0
     try:
+        if not a.truth_lane:
+            print("waiting for lane state (seg_lane_node.py) ...")
+            t_wait = time.time()
+            while lane_rx.msg is None and time.time() - t_wait < 120:
+                lane_rx.poll()
+                time.sleep(0.1)
+        steer, last_valid, nudge_f = 0.0, time.time(), 0.0
+        t0 = last = time.time()
+        period = 1.0 / a.hz
+        box_seen, box_n = 0.0, 0
+        n_col = 0
         nxt = time.time()
         while time.time() - t0 < a.duration:
             now = time.time()
@@ -358,12 +371,15 @@ def main():
             new_col = len(collisions) > n_col
             n_col = len(collisions)
 
-            if dbg_sock:
+            if a.debug_port or a.dashboard_debug_port:
                 packet = debug_msg(a, p, now, speed, d, nudge_f, lane, win, odo, trk, boxes_rx, box_seen)
                 if a.debug_port:
                     dbg_sock.sendto(packet, ("127.0.0.1", a.debug_port))
                 if a.dashboard_debug_port and a.dashboard_debug_port != a.debug_port:
                     dbg_sock.sendto(packet, ("127.0.0.1", a.dashboard_debug_port))
+            if a.dashboard_detection_port:
+                send_dashboard_detections(dbg_sock, a.dashboard_detection_port, trk.tracks,
+                                          now - win.last_t <= p.lidar_timeout_s)
 
             t = now - t0
             lane_ok = int(ok)
@@ -381,17 +397,23 @@ def main():
             nxt += period
             time.sleep(max(0.0, nxt - time.time()))
     finally:
-        hero.apply_control(carla.VehicleControl(brake=1.0))
-        for s in (camera, lidar, col):
-            s.stop()
-            s.destroy()
-        for x in actors + traffic:
-            try:
-                x.destroy()
-            except RuntimeError:
-                pass
-        if spawned:
-            hero.destroy()
+        try:
+            if a.dashboard_detection_port:
+                send_dashboard_detections(dbg_sock, a.dashboard_detection_port, [], False)
+        finally:
+            if dbg_sock:
+                dbg_sock.close()
+            hero.apply_control(carla.VehicleControl(brake=1.0))
+            for s in (camera, lidar, col):
+                s.stop()
+                s.destroy()
+            for x in actors + traffic:
+                try:
+                    x.destroy()
+                except RuntimeError:
+                    pass
+            if spawned:
+                hero.destroy()
 
     summarize(rows, collisions, out / "summary.txt", a)
 

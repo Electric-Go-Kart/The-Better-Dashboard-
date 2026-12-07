@@ -19,10 +19,12 @@ Item {
 
     Dashboard {
         id: mainScreen
+        objectName: "mainDashboard"
         anchors.fill: parent
         onSettingsRequested: {
             const navStack = StackView.view ? StackView.view : root.stackView
-            if (dashboardController.settingsAccessAllowed) {
+            if (dashboardController.settingsAccessAllowed
+                    || (typeof simulationSettingsUnlocked !== "undefined" && simulationSettingsUnlocked)) {
                 if (navStack) {
                     navStack.push("SettingsPage.qml")
                 } else {

@@ -59,6 +59,10 @@ to the scenario object; `summary.txt` reports collisions, closest approach, AEB 
 Ports: camera 5600 (lane node), 5606 (vision node), lane state 5604, boxes 5607, odometry 5603, debug data 5608.
 The planner also sends the same debug data to the dashboard on 5609. Set `--dashboard-debug-port 0`
 to disable it or change the port and set `DASH_PLANNER_PORT` on the dashboard to match.
+For dashboard detection icons from these LiDAR tracks, add `--dashboard-detection-port 5602`
+to `eb_drive.py` and disable ground-truth detections on any separate telemetry bridge with
+`--no-detections`. The detection output clears on stale LiDAR and normal driver shutdown,
+but the dashboard does not automatically clear it if the driver crashes.
 
 ## Seeing what YOLO sees and what is matched
 

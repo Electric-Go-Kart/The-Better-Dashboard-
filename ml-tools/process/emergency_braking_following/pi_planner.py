@@ -14,7 +14,7 @@ import numpy as np
 TOOLS_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TOOLS_ROOT / "process" / "lane_assist"))
 from lane_controllers import PurePursuit
-from eb_core import Odometry, Params, Planner, PointWindow, SpeedController, Tracker, apply_boxes, cluster
+from eb_core import Odometry, Params, Planner, PointWindow, SpeedController, Tracker, apply_boxes, cluster, dashboard_objects
 
 
 def receiver(port):
@@ -193,12 +193,7 @@ def main():
                                "pts": track.pts_k[::max(1, len(track.pts_k) // 30)].tolist(),
                                "bear": [float(angles.min()), float(angles.max())],
                                "threat": decision.threat is track})
-            command["objects"] = [
-                {"id": tr["id"], "class": tr["cls"], "x": tr["c"][0], "y": tr["c"][1],
-                 "d": math.hypot(*tr["c"]), "vx": tr["v"][0], "vy": tr["v"][1],
-                 "src": "fused" if tr["cls"] != "unknown" else "lidar",
-                 "conf": min(1.0, max(tr["votes"].values(), default=0.0))}
-                for tr in tracks]
+            command["objects"] = dashboard_objects(tracker.tracks)
             out.sendto(json.dumps(command, allow_nan=False).encode(), (args.desktop_host, args.command_port))
             if args.dashboard_detection_port:
                 detection_packet = json.dumps({"objects": command["objects"]}, allow_nan=False).encode()

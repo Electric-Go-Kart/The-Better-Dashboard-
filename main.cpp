@@ -5,6 +5,7 @@
 #include <QHostAddress>
 #include <QDebug>
 #include <QFont>
+#include <QFileInfo>
 
 #include "Backend/dashboardcontroller.h"
 #include "Backend/cancontroller.h"
@@ -44,6 +45,14 @@ int main(int argc, char *argv[])
     CANController canController;
     const QString interfaceName = qEnvironmentVariable("DASH_CAN_INTERFACE", "can0");
     const bool testMode = qEnvironmentVariable("DASH_CAN_TEST_MODE", "0") == "1";
+    const bool settingsOverrideRequested = qEnvironmentVariable("DASH_SIMULATION_SETTINGS_UNLOCKED") == "1";
+    const bool simulationSettingsUnlocked = settingsOverrideRequested && interfaceName == "vcan0"
+        && QFileInfo::exists("/sys/devices/virtual/net/vcan0");
+    if (settingsOverrideRequested && !simulationSettingsUnlocked)
+        qWarning() << "Settings speed override requires the virtual CAN interface vcan0";
+    if (simulationSettingsUnlocked)
+        qWarning() << "Simulation only: settings speed restriction disabled";
+    engine.rootContext()->setContextProperty("simulationSettingsUnlocked", simulationSettingsUnlocked);
     canController.initialize(interfaceName, testMode);
     canController.start();
 

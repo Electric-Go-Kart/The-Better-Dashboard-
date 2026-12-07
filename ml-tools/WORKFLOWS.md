@@ -77,7 +77,8 @@ python visualization/latency/latency_demo.py
 
 Open **Settings > Latency**. The script sends synthetic timings and
 empty detections to the default local ports 5630 and 5602, cycling through
-green, yellow, and red producer values. Stop it with Ctrl+C. Do not run another
+green, yellow, and red producer values. Stop it with Ctrl+C. Do not rucd /path/to/CARLA_0.9.16/Dist/CARLA_Release
+./CarlaUE4.sh -quality-level=Low -windowed -ResX=1280 -ResY=720n another
 detection producer at the same time; with the CARLA bridge, use
 `--no-detections`. Leave `DASH_BEV_DEMO` unset. These values are not real
 measurements.
@@ -107,6 +108,41 @@ CARLA drives the dashboard through a virtual CAN bus (`vcan0`). The bridge
 ([carla_vesc_bridge.py](ingest/simulated/carla/carla_vesc_bridge.py)) sends VESC-style status frames
 for the left (ID 1) and right (ID 2) motors, and the dashboard reads them as if
 they came from real VESC controllers.
+
+### One-terminal desktop planner demo
+
+Start CARLA and set up `vcan0` as described below, but do not start manual
+control, another bridge, or another dashboard. The launcher requires a CARLA
+world with no existing `hero`, the built `build/dashboard/appQMLCDash`, and
+`.venv-carla` and `.venv-ml` environments. The latter needs `ncnn`, `numpy`,
+and `opencv-python`; `.venv-carla` needs the matching CARLA Python package,
+`python-can`, `numpy`, and `pillow`. From `ml-tools/`:
+
+```bash
+.venv-carla/bin/python process/simulated/desktop_setup.py
+```
+
+It launches the lane and YOLO models, simulated planner/driver, CAN bridge,
+and dashboard. It checks that its local UDP ports are available, waits for a
+CARLA hero through the bridge, and stops the other processes if a child fails,
+the dashboard closes, or the planner finishes. Ctrl+C stops the pipeline.
+Choose a different scenario, duration, spawn, or speed with `--help`. In
+**Settings > ML Sensor Debug**, connect to `127.0.0.1`.
+Each run writes to a new `process/emergency_braking_following/runs/desktop-*`
+directory, printed at startup.
+
+The launcher sets the dashboard to `vcan0`, loopback sensor feeds, and camera
+port 5610 to avoid the lane model's port 5600. It also unlocks Settings at
+simulated speeds; the override requires the Linux virtual `vcan0` interface
+and is not for use on a moving kart. Detection icons come from the
+planner's simulated LiDAR tracks, classified by YOLO when matched; the bridge's
+CARLA ground-truth detections are disabled. The latency screen does not receive
+fusion timings from this workflow. Do not run competing
+feed producers: port checks cannot detect a UDP sender. This is simulation
+only, not a moving-kart actuator test. CARLA and `vcan0` are not started or
+stopped by the launcher. Detection output clears when LiDAR is stale or the
+planner exits normally; the dashboard cannot automatically clear detections
+if the planner crashes or is forcibly killed.
 
 ## One-time setup
 
