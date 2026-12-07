@@ -61,17 +61,10 @@ Rectangle {
             readonly property real fraction: valueAvailable
                                              ? Math.min(1, (latencyFeed.totalMs / latencyFeed.redMs) / 1.5) : 0
             width: parent.width
-            height: 36
-            Text {
-                text: "Total gauge: 0 → 1.5× red (clips)  ·  yellow " + root.ms(latencyFeed.yellowMs)
-                      + " / red " + root.ms(latencyFeed.redMs)
-                color: Theme.textMuted
-                font.pixelSize: 11
-            }
+            height: 17
             Rectangle {
                 id: gaugeTrack
                 objectName: "latencyGaugeTrack"
-                y: 17
                 width: parent.width
                 height: 17
                 radius: 3
@@ -113,13 +106,6 @@ Rectangle {
                                             : "Network + receive queue: unavailable (unsynced or invalid clock delta)"
             color: Theme.textMuted
             font.pixelSize: 13
-        }
-        Text {
-            width: parent.width
-            text: "Latest input age starts at camera software receipt or fresh LiDAR scan completion; ends at Qt datagram dequeue for an applied packet. The network estimate includes receive queue/event-loop delay. p95 uses up to 100 recent synced matches. No physical capture or display timing. Colors are not a safety guarantee."
-            color: Theme.textMuted
-            wrapMode: Text.WordWrap
-            font.pixelSize: 12
         }
         Text {
             text: "Sensor stages (overlapping bars share the same time origin)"

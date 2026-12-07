@@ -54,7 +54,8 @@ set_tests_properties(dashboardDrawerTest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM
 add_executable(mlDebugWindowTest ui/ml_debug_window_test.cpp
     ${BACKEND}/ml_debug_feed.cpp ${BACKEND}/ml_debug_feed.h
     ${BACKEND}/lidarfeed.cpp ${BACKEND}/lidarfeed.h
-    ${BACKEND}/plannerfeed.cpp ${BACKEND}/plannerfeed.h)
+    ${BACKEND}/plannerfeed.cpp ${BACKEND}/plannerfeed.h
+    ${BACKEND}/latencyfeed.cpp ${BACKEND}/latencyfeed.h)
 target_include_directories(mlDebugWindowTest PRIVATE ${REPO_ROOT})
 target_compile_definitions(mlDebugWindowTest PRIVATE
     DEBUG_PAGE_PATH="${REPO_ROOT}/UI/Dashboard/MlDebugWindow.qml"

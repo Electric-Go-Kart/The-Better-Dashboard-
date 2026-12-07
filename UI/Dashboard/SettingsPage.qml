@@ -14,8 +14,27 @@ Item {
     property bool showCanDebug: canController.debugFramesEnabled
 
     function resetInactivityTimer() {
-        if (!debugWindow.visible)
+        if (!debugWindow.visible && !latencyLoader.active)
             inactivityTimer.restart()
+    }
+
+    component DebugButton: Button {
+        width: 190
+        height: 42
+        background: Rectangle {
+            radius: 8
+            color: parent.down ? Theme.csuGreenBright : Theme.csuGreen
+            border.width: 1
+            border.color: Theme.csuGold
+        }
+        contentItem: Text {
+            text: parent.text
+            color: Theme.textPrimary
+            font.pixelSize: 16
+            font.bold: true
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
     }
 
     function returnToMainDash() {
@@ -189,9 +208,8 @@ Item {
             Row {
                 spacing: 12
 
-                Button {
-                    width: 190
-                    height: 42
+                DebugButton {
+                    objectName: "toggleCanDebug"
                     text: root.showCanDebug ? "Hide CAN Debug" : "Show CAN Debug"
                     onClicked: {
                         root.showCanDebug = !root.showCanDebug
@@ -201,49 +219,16 @@ Item {
                         }
                         root.resetInactivityTimer()
                     }
-                    background: Rectangle {
-                        radius: 8
-                        color: parent.down ? Theme.csuGreenBright : Theme.csuGreen
-                        border.width: 1
-                        border.color: Theme.csuGold
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: Theme.textPrimary
-                        font.pixelSize: 16
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
                 }
 
-                Button {
-                    width: 150
-                    height: 42
-                    text: "Clear Frame Log"
-                    enabled: root.showCanDebug
+                DebugButton {
+                    objectName: "openLatency"
+                    text: "Latency"
                     onClicked: {
-                        canController.clearDebugFrameLog()
-                        root.resetInactivityTimer()
-                    }
-                    background: Rectangle {
-                        radius: 8
-                        color: parent.enabled ? (parent.down ? "#7E4C19" : Theme.warning) : "#4D4D4D"
-                        border.width: 1
-                        border.color: Theme.csuGold
-                    }
-                    contentItem: Text {
-                        text: parent.text
-                        color: parent.enabled ? "#1E1307" : "#B8B8B8"
-                        font.pixelSize: 16
-                        font.bold: true
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
+                        latencyLoader.active = true
                     }
                 }
-                Button {
-                    width: 190
-                    height: 42
+                DebugButton {
                     objectName: "openMlDebug"
                     text: "ML Sensor Debug"
                     onClicked: {
@@ -332,6 +317,28 @@ Item {
         repeat: false
         running: true
         onTriggered: root.returnToMainDash()
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        z: 2
+        visible: latencyLoader.active
+    }
+
+    Loader {
+        id: latencyLoader
+        objectName: "latencyLoader"
+        anchors.fill: parent
+        z: 3
+        active: false
+        source: "LatencyPanel.qml"
+        onActiveChanged: {
+            if (active)
+                inactivityTimer.stop()
+            else
+                root.resetInactivityTimer()
+        }
+        onLoaded: item.closeRequested.connect(function() { latencyLoader.active = false })
     }
 
     MlDebugWindow {

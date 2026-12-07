@@ -125,25 +125,6 @@ Item {
         height: parent.height - banner.height
         clip: true
 
-        Button {
-            objectName: "openLatency"
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 12
-            z: 10
-            text: "Latency"
-            onClicked: latencyLoader.active = true
-        }
-
-        Loader {
-            id: latencyLoader
-            anchors.fill: parent
-            z: 20
-            active: false
-            source: "LatencyPanel.qml"
-            onLoaded: item.closeRequested.connect(function() { latencyLoader.active = false })
-        }
-
         // Static backdrop: camera field of view, range rings, zone colours.
         Canvas {
             anchors.fill: parent

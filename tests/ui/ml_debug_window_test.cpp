@@ -1,10 +1,15 @@
 #include "Backend/ml_debug_feed.h"
 #include "Backend/lidarfeed.h"
 #include "Backend/plannerfeed.h"
+#include "Backend/latencyfeed.h"
 
 #include <QBuffer>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -31,6 +36,16 @@ static bool hasItem(QQuickItem *item, const QString &name)
         if (hasItem(child, name))
             return true;
     return false;
+}
+
+static QQuickItem *findVisualItem(QQuickItem *item, const QString &name)
+{
+    if (item->objectName() == name)
+        return item;
+    for (auto *child : item->childItems())
+        if (auto *found = findVisualItem(child, name))
+            return found;
+    return nullptr;
 }
 
 int main(int argc, char **argv)
@@ -129,6 +144,13 @@ int main(int argc, char **argv)
                     {"canStatus", "offline"}, {"canOnline", false}});
     engine.rootContext()->setContextProperty("canController",
         QVariantMap{{"debugFramesEnabled", false}, {"debugFrameLog", ""}});
+    LatencyFeed latency(false, 10, 20);
+    QUdpSocket reservation;
+    if (!reservation.bind(QHostAddress::LocalHost, quint16(0))) qFatal("port reservation failed");
+    const quint16 latencyPort = reservation.localPort();
+    reservation.close();
+    if (!latency.listen(latencyPort)) qFatal("latency bind failed");
+    engine.rootContext()->setContextProperty("latencyFeed", &latency);
     QQmlComponent settings(&engine, QUrl::fromLocalFile(QStringLiteral(SETTINGS_PATH)));
     QObject *settingsObject = settings.create();
     if (!settingsObject) {
@@ -141,6 +163,79 @@ int main(int argc, char **argv)
     QObject *button = settingsObject->findChild<QObject *>("openMlDebug");
     QObject *settingsWindow = settingsObject->findChild<QObject *>("mlDebugWindow");
     if (!button || !settingsWindow) qFatal("settings debug controls not found");
+    auto *canButton = settingsObject->findChild<QObject *>("toggleCanDebug");
+    auto *latencyButton = settingsObject->findChild<QObject *>("openLatency");
+    if (!canButton || !latencyButton) qFatal("settings latency or CAN button not found");
+    for (auto *candidate : {latencyButton, button}) {
+        if (candidate->property("width") != canButton->property("width")
+            || candidate->property("height") != canButton->property("height"))
+            qFatal("debug buttons have inconsistent sizes");
+    }
+
+    if (!QMetaObject::invokeMethod(latencyButton, "clicked")) qFatal("could not open latency");
+    wait(100);
+    auto *panel = settingsObject->findChild<QQuickItem *>("latencyPanel");
+    if (!panel || !panel->isVisible()) qFatal("latency panel did not open in settings");
+    auto *gauge = panel->findChild<QQuickItem *>("latencyTotalGauge");
+    auto *gaugeFill = panel->findChild<QQuickItem *>("latencyGaugeFill");
+    auto *gaugeLabel = panel->findChild<QObject *>("latencyGaugeLabel");
+    auto *producerText = panel->findChild<QObject *>("latencyProducerText");
+    if (!gauge || !gauge->isVisible() || !gaugeFill || !gaugeLabel || !producerText)
+        qFatal("latency gauge not visible");
+    latency.detectionApplied("ui-test", 1, QDateTime::currentMSecsSinceEpoch());
+    QJsonObject stage{{"name", "YOLO"}, {"start_ms", 5}, {"end_ms", 20},
+                      {"details_ms", QJsonObject{{"preprocess", 2}, {"ncnn_extract", 8}}}};
+    QJsonObject telemetry{{"version", 1}, {"session", "ui-test"}, {"seq", 1},
+                          {"producer_ms", 30}, {"sent_unix_ms", double(QDateTime::currentMSecsSinceEpoch())},
+                          {"lidar_used", false}, {"stages", QJsonArray{stage}}};
+    QUdpSocket sender;
+    sender.writeDatagram(QJsonDocument(telemetry).toJson(QJsonDocument::Compact),
+                         QHostAddress::LocalHost, latencyPort);
+    wait(100);
+    auto *details = findVisualItem(panel, "latencyStageDetails");
+    if (!details || !details->property("text").toString().contains("preprocess: 2.0 ms"))
+        qFatal("latency stage details not displayed");
+    if (gauge->property("valueAvailable").toBool() || gauge->property("fraction").toDouble() != 0
+        || gaugeLabel->property("text").toString() != "TOTAL UNAVAILABLE"
+        || !producerText->property("text").toString().contains("30.0 ms"))
+        qFatal("unsynced gauge must be unavailable with producer timing separate");
+
+    LatencyFeed synced(true, 10, 20);
+    if (!reservation.bind(QHostAddress::LocalHost, quint16(0))) qFatal("port reservation failed");
+    const quint16 syncedPort = reservation.localPort();
+    reservation.close();
+    if (!synced.listen(syncedPort)) qFatal("synced latency bind failed");
+    engine.rootContext()->setContextProperty("latencyFeed", &synced);
+    synced.detectionApplied("ui-test", 2, 1005);
+    telemetry["seq"] = 2;
+    telemetry["producer_ms"] = 10;
+    telemetry["sent_unix_ms"] = 1000;
+    telemetry["stages"] = QJsonArray{};
+    sender.writeDatagram(QJsonDocument(telemetry).toJson(QJsonDocument::Compact),
+                         QHostAddress::LocalHost, syncedPort);
+    wait(100);
+    if (!gauge->property("valueAvailable").toBool()
+        || qAbs(gauge->property("fraction").toDouble() - 0.5) > 0.001
+        || gaugeFill->property("color").value<QColor>() != QColor("#f2bf63")
+        || gaugeLabel->property("text").toString() != "TOTAL 15.0 ms")
+        qFatal("synced gauge did not use configured yellow threshold");
+    synced.detectionApplied("ui-test", 3, 1200);
+    telemetry["seq"] = 3;
+    sender.writeDatagram(QJsonDocument(telemetry).toJson(QJsonDocument::Compact),
+                         QHostAddress::LocalHost, syncedPort);
+    wait(100);
+    if (gauge->property("fraction").toDouble() != 1
+        || gaugeFill->property("color").value<QColor>() != QColor("#ff7b7b")
+        || gaugeLabel->property("text").toString() != "TOTAL 210.0 ms")
+        qFatal("gauge must saturate and use configured red threshold");
+    auto *latencyClose = panel->findChild<QObject *>("closeLatency");
+    if (!latencyClose || !QMetaObject::invokeMethod(latencyClose, "clicked"))
+        qFatal("could not close latency");
+    wait(100);
+    auto *latencyLoader = settingsObject->findChild<QObject *>("latencyLoader");
+    if (!latencyLoader || latencyLoader->property("active").toBool())
+        qFatal("latency panel did not close");
+
     QObject *settingsHost = settingsWindow->findChild<QObject *>("mlDebugPiHost");
     if (!settingsHost) qFatal("settings debug host not found");
     settingsHost->setProperty("text", "127.0.0.1");

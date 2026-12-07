@@ -68,6 +68,20 @@ Segmentation and YOLO are sequential in this script; LiDAR sample age overlaps
 them. Timing publication is separate from sensor output and does not control
 the vehicle.
 
+To preview the latency view without sensors, start the dashboard on the same
+machine with `DASH_LATENCY_CLOCK_SYNCED=1`, then run:
+
+```bash
+python visualization/latency/latency_demo.py
+```
+
+Open **Settings > Latency**. The script sends synthetic timings and
+empty detections to the default local ports 5630 and 5602, cycling through
+green, yellow, and red producer values. Stop it with Ctrl+C. Do not run another
+detection producer at the same time; with the CARLA bridge, use
+`--no-detections`. Leave `DASH_BEV_DEMO` unset. These values are not real
+measurements.
+
 The measurements start when software receives the camera frame or completes
 the latest LiDAR scan, not at camera exposure or at every LiDAR point. Tracker
 history may include older scans. The dashboard can show the matched detection's

@@ -7,8 +7,8 @@ pipeline behavior. It does not own sensor ingestion or control the vehicle.
 - [`debug_stream/`](debug_stream/): optional debug publisher used by processing
   nodes when the dashboard's ML Sensor Debug window subscribes.
 - [`lidar/`](lidar/): C++/Python LiDAR pipeline harness.
-- [`latency/`](latency/): optional non-blocking fusion timing publisher for the
-  dashboard latency view.
+- [`latency/`](latency/): optional fusion timing publisher and synthetic
+  dashboard latency preview.
 
 Build the LiDAR CLI from the repository root with
 `cmake -S ml-tools/visualization/lidar -B build/ml-tools/lidar_harness`; see the
