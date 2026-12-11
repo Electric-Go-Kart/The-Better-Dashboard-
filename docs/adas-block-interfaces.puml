@@ -1,0 +1,53 @@
+@startuml
+title ADAS and Dashboard - Block Interfaces
+left to right direction
+!pragma layout smetana
+
+skinparam backgroundColor #FAFAFA
+skinparam packageBorderColor #1976D2
+
+package "Sensor and vehicle inputs" #FFE0B2 {
+  component "Camera producer" as camera
+  component "LiDAR producer" as lidar
+  component "Vehicle motion\nproducer" as motion
+  component "CAN telemetry" as canbus
+}
+
+package "Perception" #C8E6C9 {
+  component "TwinLiteNet" as segmentation
+  component "Lane estimator" as lane
+  component "YOLO" as yolo
+  component "Fusion / tracker" as tracker
+}
+
+package "Planning" #FFCDD2 {
+  component "Braking / following\nplanner" as planner
+  component "Lane controller\n(pure pursuit)" as controller
+}
+
+package "Output" #E1BEE7 {
+  component "Dashboard" as dashboard
+}
+
+camera --> segmentation : JPEG frames\nUDP 5600
+camera --> yolo : JPEG frames\nUDP 5606
+segmentation --> lane : Lane and drivable-area masks\nin-process
+lane --> planner : Lane geometry and validity\nJSON / UDP 5604
+yolo --> tracker : Classified bounding boxes\nJSON / UDP 5607
+lidar --> tracker : Scan points\nUDP 5611
+motion --> tracker : Ego motion and geometry\nUDP 5612
+tracker --> planner : Obstacle tracks and classes\nin-process
+planner --> controller : Lane geometry and nudge\nin-process
+
+camera --> dashboard : JPEG frames\nUDP 5600
+lidar --> dashboard : Scan points\nUDP 5601
+tracker --> dashboard : Object detections\nJSON / UDP 5602
+planner --> dashboard : Planner debug\nJSON / UDP 5609
+canbus --> dashboard : Motor telemetry\nCAN
+
+note bottom
+  Ports shown are defaults or values from the Pi workflow.
+  Connections and data sources vary by workflow.
+  ADAS outputs are not validated for moving-kart actuators.
+end note
+@enduml

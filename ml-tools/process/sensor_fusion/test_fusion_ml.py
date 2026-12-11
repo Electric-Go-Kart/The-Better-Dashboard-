@@ -65,6 +65,13 @@ class FusionTests(unittest.TestCase):
         self.assertEqual(boxes["boxes"], [{"cls": "person", "conf": 0.8, "u0": 10.0, "u1": 40.0,
                                           "v0": 20.0, "v1": 60.0}])
 
+    def test_dashboard_demo_requires_stationary_mode_and_dashboard(self):
+        for args in (["--dashboard-demo"],
+                     ["--dashboard-demo", "--dashboard-host", "127.0.0.1", "--can", "can0"]):
+            with self.subTest(args=args), mock.patch.object(sys, "argv", ["fusion-ml.py", *args]), \
+                    mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                fusion.main()
+
     def test_model_paths_are_relative_to_ml_tools_not_working_directory(self):
         args = fusion.parser().parse_args([])
         models = Path(fusion.__file__).resolve().parents[2] / "models"
@@ -125,21 +132,42 @@ class FusionTests(unittest.TestCase):
         class Estimator:
             def __init__(self, ground, args):
                 self.width = 3.0
+                self.updates = 0
 
             def update(self, da, ll, now, pose=None):
-                return {"valid": True, "offset": 0.0, "heading": 0.0, "curv": 0.0, "conf": 1.0}
+                self.updates += 1
+                return {"valid": self.updates != 5, "offset": 0.0, "heading": 0.0, "curv": 0.0, "conf": 1.0}
+
+        class Debug:
+            def __init__(self):
+                self.packets = []
+                self.closed = False
+
+            def ready(self):
+                return True
+
+            def send(self, data):
+                self.packets.append(data)
+
+            def close(self):
+                self.closed = True
 
         with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as lidar_sock, \
                 socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as objects_sock, \
-                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as latency_sock:
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as latency_sock, \
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as planner_sock:
             lidar_sock.bind(("127.0.0.1", 0))
             objects_sock.bind(("127.0.0.1", 0))
             latency_sock.bind(("127.0.0.1", 0))
+            planner_sock.bind(("127.0.0.1", 0))
             lidar_sock.settimeout(1)
             objects_sock.settimeout(1)
             latency_sock.settimeout(1)
+            planner_sock.settimeout(1)
+            image_debug, boxes_debug = Debug(), Debug()
             argv = ["fusion-ml.py", "--max-frames", "5", "--run-dir", directory,
-                    "--dashboard-host", "127.0.0.1", "--lidar-port", str(lidar_sock.getsockname()[1]),
+                    "--dashboard-host", "127.0.0.1", "--dashboard-demo",
+                    "--planner-port", str(planner_sock.getsockname()[1]), "--lidar-port", str(lidar_sock.getsockname()[1]),
                     "--detection-port", str(objects_sock.getsockname()[1]),
                     "--latency-port", str(latency_sock.getsockname()[1])]
             with mock.patch.object(sys, "argv", argv), \
@@ -147,7 +175,8 @@ class FusionTests(unittest.TestCase):
                     mock.patch.object(fusion.cv2, "VideoCapture", return_value=Camera()), \
                     mock.patch.object(fusion.ml, "SegNcnn", Seg), \
                     mock.patch.object(fusion.ml, "YoloNcnn", Yolo), \
-                    mock.patch.object(fusion.lane_node, "LaneEstimator", Estimator):
+                    mock.patch.object(fusion.lane_node, "LaneEstimator", Estimator), \
+                    mock.patch.object(fusion, "start_debug_publisher", side_effect=[image_debug, boxes_debug]):
                 fusion.main()
             logs = list(Path(directory).glob("*/fusion.jsonl"))
             self.assertEqual(len(logs), 1)
@@ -172,6 +201,17 @@ class FusionTests(unittest.TestCase):
             self.assertEqual(stages["Segmentation"]["end_ms"], stages["YOLO"]["start_ms"])
             self.assertTrue(all(0 <= s["start_ms"] <= s["end_ms"] <= latency["producer_ms"]
                                 for s in stages.values()))
+            planner_packets = [json.loads(planner_sock.recv(65535)) for _ in range(5)]
+            self.assertTrue(any("steer" in p and "throttle" in p and "brake" in p for p in planner_packets))
+            self.assertIsNone(planner_packets[-1]["lane"])
+            self.assertNotIn("steer", planner_packets[-1])
+            self.assertEqual(planner_packets[-1]["v_target"], 0)
+            self.assertEqual(planner_packets[-1]["throttle"], 0)
+            self.assertGreater(planner_packets[-1]["brake"], 0)
+            self.assertEqual(len(image_debug.packets), 5)
+            self.assertTrue(image_debug.packets[0].startswith(b"I\xff\xd8"))
+            self.assertEqual(json.loads(boxes_debug.packets[0][1:])["boxes"][0]["cls"], "person")
+            self.assertTrue(image_debug.closed and boxes_debug.closed)
 
         with tempfile.TemporaryDirectory() as directory, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as objects_sock:
             objects_sock.bind(("127.0.0.1", 0))

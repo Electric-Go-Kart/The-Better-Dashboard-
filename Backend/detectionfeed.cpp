@@ -3,7 +3,6 @@
 #include "detectionmodel.h"
 #include "latencyprotocol.h"
 
-#include <QDateTime>
 #include <QDebug>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -31,11 +30,8 @@ bool DetectionFeed::listen(quint16 port, const QHostAddress &address)
 void DetectionFeed::readPending()
 {
     QByteArray latest;
-    qint64 receivedUnixMs = 0;
-    while (m_socket.hasPendingDatagrams()) {
+    while (m_socket.hasPendingDatagrams())
         latest = m_socket.receiveDatagram().data();
-        receivedUnixMs = QDateTime::currentMSecsSinceEpoch();
-    }
     if (latest.isEmpty() || m_model->demo())
         return;
 
@@ -66,5 +62,5 @@ void DetectionFeed::readPending()
     const QJsonValue id = doc.object().value("latency_id");
     if (doc.object().value("objects").isArray()
         && id.isObject() && LatencyProtocol::id(id.toObject(), session, seq))
-        emit detectionApplied(session, seq, receivedUnixMs);
+        emit detectionApplied(session, seq);
 }

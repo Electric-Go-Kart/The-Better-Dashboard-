@@ -46,7 +46,7 @@ private slots:
         const auto latencyPort = freePort();
         DetectionModel model;
         DetectionFeed detections(&model);
-        LatencyFeed feed(true);
+        LatencyFeed feed;
         QVERIFY(detections.listen(detectionPort));
         QVERIFY(feed.listen(latencyPort));
         connect(&detections, &DetectionFeed::detectionApplied, &feed, &LatencyFeed::detectionApplied);
@@ -58,22 +58,22 @@ private slots:
         send(detectionPort, detection(1));
         QCOMPARE(spy.size(), 1);
         QCOMPARE(spy.at(0).at(0).toString(), QString("run"));
-        QVERIFY(spy.at(0).at(2).toLongLong() >= sent);
         QVERIFY(feed.available());
-        QVERIFY(feed.totalAvailable());
         QCOMPARE(feed.producerMs(), 40.0);
-        QCOMPARE(feed.totalMs(), 40.0 + feed.networkMs());
+        QCOMPARE(feed.p95ProducerMs(), 40.0);
         QCOMPARE(feed.stages().size(), 2);
         QVERIFY(feed.lidarUsed());
 
         send(detectionPort, detection(2));
-        send(latencyPort, telemetry(2, QDateTime::currentMSecsSinceEpoch() - 200));
-        QVERIFY(feed.totalAvailable());
-        QVERIFY(feed.p95TotalMs() >= feed.totalMs());
-        const double latest = feed.totalMs();
+        auto secondPacket = telemetry(2, QDateTime::currentMSecsSinceEpoch() + 86400000);
+        secondPacket["producer_ms"] = 80;
+        send(latencyPort, secondPacket);
+        QCOMPARE(feed.producerMs(), 80.0);
+        QCOMPARE(feed.p95ProducerMs(), 80.0);
+        const double latest = feed.producerMs();
         send(latencyPort, telemetry(2, 0));
         send(detectionPort, detection(2));
-        QCOMPARE(feed.totalMs(), latest);
+        QCOMPARE(feed.producerMs(), latest);
 
         model.setDetections({Detection{}});
         QCOMPARE(model.rowCount(), 1);
@@ -87,16 +87,19 @@ private slots:
         QCOMPARE(spy.size(), 3);
         send(detectionPort, detection(3, "other"));
         send(latencyPort, telemetry(3, sent, "run"));
-        QCOMPARE(feed.totalMs(), latest);
+        QCOMPARE(feed.producerMs(), latest);
         send(detectionPort, detection(3, "run"));
-        QVERIFY(feed.totalMs() != latest);
+        QCOMPARE(feed.producerMs(), 40.0);
 
-        feed.detectionApplied("run", 4, 1050);
-        feed.detectionApplied("run", 5, 1200);
+        feed.detectionApplied("run", 4);
+        feed.detectionApplied("run", 5);
         send(latencyPort, telemetry(5, 1000));
-        QCOMPARE(feed.totalMs(), 240.0);
-        send(latencyPort, telemetry(4, 1000));
-        QCOMPARE(feed.totalMs(), 240.0);
+        QCOMPARE(feed.producerMs(), 40.0);
+        auto late = telemetry(4, 1000);
+        late["producer_ms"] = 900;
+        send(latencyPort, late);
+        QCOMPARE(feed.producerMs(), 40.0);
+        QCOMPARE(feed.p95ProducerMs(), 80.0);
 
         const int before = spy.size();
         const QByteArray first = QJsonDocument(detection(8)).toJson(QJsonDocument::Compact);
@@ -108,17 +111,17 @@ private slots:
         QCOMPARE(spy.last().at(1).toLongLong(), 9);
     }
 
-    void invalidAndUnsynced()
+    void invalidPackets()
     {
         const auto port = freePort();
-        LatencyFeed feed(false, -1, 0);
+        LatencyFeed feed(-1, 0);
         QCOMPARE(feed.yellowMs(), 100.0);
         QCOMPARE(feed.redMs(), 200.0);
         QVERIFY(feed.listen(port));
         auto packet = telemetry(1, QDateTime::currentMSecsSinceEpoch());
         packet["producer_ms"] = -1;
         send(port, packet);
-        feed.detectionApplied("run", 1, QDateTime::currentMSecsSinceEpoch());
+        feed.detectionApplied("run", 1);
         QVERIFY(!feed.available());
         packet = telemetry(1, QDateTime::currentMSecsSinceEpoch());
         packet["stages"] = QJsonArray{QJsonObject{{"name", "bad"}, {"start_ms", 10}, {"end_ms", 9}}};
@@ -141,38 +144,45 @@ private slots:
         packet["stages"] = stages;
         send(port, packet);
         QVERIFY(feed.available());
-        QVERIFY(!feed.totalAvailable());
         QCOMPARE(feed.producerMs(), 40.0);
+        QCOMPARE(feed.p95ProducerMs(), 40.0);
         QCOMPARE(feed.stages().first().toMap().value("details_ms").toMap().value("preprocess").toDouble(), 2.0);
+    }
 
-        const auto syncedPort = freePort();
-        LatencyFeed synced(true);
-        QVERIFY(synced.listen(syncedPort));
-        synced.detectionApplied("run", 2, 1000);
-        send(syncedPort, telemetry(2, 1001));
-        QVERIFY(synced.available());
-        QVERIFY(!synced.totalAvailable());
+    void sensorPercentile()
+    {
+        const auto port = freePort();
+        LatencyFeed feed;
+        QVERIFY(feed.listen(port));
+        for (int seq = 1; seq <= 20; ++seq) {
+            feed.detectionApplied("run", seq);
+            auto packet = telemetry(seq, QDateTime::currentMSecsSinceEpoch() + 86400000);
+            packet["producer_ms"] = 29 + seq;
+            send(port, packet);
+        }
+        QCOMPARE(feed.producerMs(), 49.0);
+        QCOMPARE(feed.p95ProducerMs(), 48.0);
     }
 
     void stale()
     {
         const auto port = freePort();
-        LatencyFeed feed(true);
+        LatencyFeed feed;
         QVERIFY(feed.listen(port));
         send(port, telemetry(1, 1000));
         QTest::qWait(2100);
-        feed.detectionApplied("run", 1, 1100);
+        feed.detectionApplied("run", 1);
         QVERIFY(!feed.available());
-        feed.detectionApplied("run", 3, 1100);
+        feed.detectionApplied("run", 3);
         QTest::qWait(2100);
         send(port, telemetry(3, 1000));
         QVERIFY(!feed.available());
         send(port, telemetry(2, 1000));
-        feed.detectionApplied("run", 2, 1100);
+        feed.detectionApplied("run", 2);
         QVERIFY(feed.available());
         QTest::qWait(2300);
         QVERIFY(!feed.available());
-        QVERIFY(!feed.totalAvailable());
+        QCOMPARE(feed.p95ProducerMs(), 0.0);
         QVERIFY(feed.stages().isEmpty());
     }
 };

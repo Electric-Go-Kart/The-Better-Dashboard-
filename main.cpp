@@ -172,8 +172,7 @@ int main(int argc, char *argv[])
                                  && std::isfinite(red) && yellow > 0 && red > yellow;
     if (!thresholdsValid)
         qWarning() << "Invalid latency thresholds; using 100/200 ms";
-    LatencyFeed latencyFeed(qEnvironmentVariable("DASH_LATENCY_CLOCK_SYNCED") == "1",
-                            thresholdsValid ? yellow : 100, thresholdsValid ? red : 200);
+    LatencyFeed latencyFeed(thresholdsValid ? yellow : 100, thresholdsValid ? red : 200);
     QObject::connect(&detectionFeed, &DetectionFeed::detectionApplied,
                      &latencyFeed, &LatencyFeed::detectionApplied);
     QHostAddress latencyBindAddress;

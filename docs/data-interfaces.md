@@ -15,7 +15,7 @@ mixed.
 | LiDAR | UDP to `127.0.0.1:5601` by default | One scan per UDP datagram: repeated little-endian signed int16 pairs `(x, y)` in centimetres. `x` is forward and `y` is right, in the kart frame. Datagram length must be divisible by 4. | `DASH_LIDAR_PORT`, `DASH_LIDAR_BIND`; see serial source below |
 | Detections | UDP to `127.0.0.1:5602` | One JSON object per datagram, shaped as `{"objects":[...]}`. Object positions and velocities are relative to the LiDAR: `x`/`y` in metres, `vx`/`vy` in m/s. `id`, `class`, `src`, `d`, and `conf` are also supported; `d` is optional. | `DASH_DETECTION_PORT`, `DASH_DETECTION_BIND` |
 | Planner debug | UDP to port `5609`, bound on all IPv4 interfaces | JSON debug packet consumed by the experimental planner overlay. | `DASH_PLANNER_PORT` |
-| Fusion latency | UDP to `127.0.0.1:5630` by default | Optional JSON timing record, matched to a detection using `latency_id` (`session`, `seq`). | `DASH_LATENCY_PORT`, `DASH_LATENCY_BIND`, `DASH_LATENCY_CLOCK_SYNCED` |
+| Fusion latency | UDP to `127.0.0.1:5630` by default | Optional JSON timing record, matched to a detection using `latency_id` (`session`, `seq`). | `DASH_LATENCY_PORT`, `DASH_LATENCY_BIND` |
 
 The detection `class` values used by the UI include `person`, `vehicle`,
 `cone`, `bike`, `pole/barrier`, and `unknown`. `src` distinguishes `fused`,
@@ -32,12 +32,12 @@ Fusion timing records use `version: 1`, a session ID and sequence number,
 start/end offsets in milliseconds. The fusion sender uses software camera
 frame receipt and latest LiDAR scan completion as its input timing reference;
 these are not exposure or individual point timestamps. A matched detection is
-required to calculate timing to dashboard receipt. Enable
-`DASH_LATENCY_CLOCK_SYNCED=1` only when the sensor and dashboard clocks are
-synchronized; otherwise network and end-to-end timing are unavailable.
+required to display a sensor timing. Sensor total is the producer's
+`producer_ms`; p95 is calculated from up to the latest 100 matched sensor
+totals. These measurements do not require synchronized clocks and exclude
+network transfer, the dashboard receive queue and display rendering. They are
+not end-to-end latency.
 Telemetry is optional and its absence does not prevent detection processing.
-The network estimate includes time queued until the dashboard handles the
-detection datagram; it is not a hardware network timestamp.
 Segmentation and YOLO stages also include NCNN preprocessing, extraction and
 postprocessing duration totals in `details_ms`; these are aggregates, not
 necessarily contiguous spans.

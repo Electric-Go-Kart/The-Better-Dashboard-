@@ -19,7 +19,7 @@ public:
     bool listen(quint16 port, const QHostAddress &address = QHostAddress::LocalHost);
 
 signals:
-    void detectionApplied(const QString &session, qint64 seq, qint64 receivedUnixMs);
+    void detectionApplied(const QString &session, qint64 seq);
 
 private:
     void readPending();

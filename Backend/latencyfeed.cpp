@@ -23,8 +23,8 @@ bool nonnegativeNumber(const QJsonValue &value, double &out)
 }
 }
 
-LatencyFeed::LatencyFeed(bool clockSynced, double yellowMs, double redMs, QObject *parent)
-    : QObject(parent), m_clockSynced(clockSynced), m_yellowMs(yellowMs), m_redMs(redMs)
+LatencyFeed::LatencyFeed(double yellowMs, double redMs, QObject *parent)
+    : QObject(parent), m_yellowMs(yellowMs), m_redMs(redMs)
 {
     if (!std::isfinite(m_yellowMs) || !std::isfinite(m_redMs)
         || m_yellowMs <= 0 || m_redMs <= m_yellowMs) {
@@ -107,22 +107,23 @@ void LatencyFeed::readPending()
         const Key key(session, seq);
         if (m_consumed.contains(key) || m_telemetry.contains(key))
             continue;
-        m_telemetry.insert(key, Telemetry{producer, sent, parsed, o.value("lidar_used").toBool(), m_clock.elapsed()});
+        m_telemetry.insert(key, Telemetry{producer, parsed, o.value("lidar_used").toBool(),
+                                          m_clock.elapsed()});
         correlate(key);
         boundCaches();
     }
 }
 
-void LatencyFeed::detectionApplied(const QString &session, qint64 seq, qint64 receivedUnixMs)
+void LatencyFeed::detectionApplied(const QString &session, qint64 seq)
 {
     if (session.isEmpty() || session.size() > 256 || seq < 0
-        || seq > 9007199254740991LL || receivedUnixMs < 0)
+        || seq > 9007199254740991LL)
         return;
     expire();
     const Key key(session, seq);
     if (m_consumed.contains(key) || m_detections.contains(key))
         return;
-    m_detections.insert(key, Detection{receivedUnixMs, m_clock.elapsed(), ++m_detectionOrder});
+    m_detections.insert(key, Detection{m_clock.elapsed(), ++m_detectionOrder});
     correlate(key);
     boundCaches();
 }
@@ -135,25 +136,17 @@ void LatencyFeed::correlate(const Key &key)
     const Detection detection = m_detections.take(key);
     const qint64 now = m_clock.elapsed();
     m_consumed.insert(key, now);
-    const double network = double(detection.receivedUnixMs) - telemetry.sentUnixMs;
-    const bool totalAvailable = m_clockSynced && std::isfinite(network) && network >= 0
-                                && std::isfinite(telemetry.producerMs + network);
-    if (totalAvailable) {
-        m_totals.append(telemetry.producerMs + network);
+    if (detection.order > m_latestDetectionOrder) {
+        m_totals.append(telemetry.producerMs);
         if (m_totals.size() > historyLimit)
             m_totals.removeFirst();
         QList<double> sorted = m_totals;
         std::sort(sorted.begin(), sorted.end());
-        m_p95TotalMs = sorted.at(qsizetype(std::ceil(sorted.size() * 0.95)) - 1);
-    }
-    if (detection.order > m_latestDetectionOrder) {
+        m_p95ProducerMs = sorted.at(qsizetype(std::ceil(sorted.size() * 0.95)) - 1);
         m_latestDetectionOrder = detection.order;
         m_lastMatchAt = detection.cachedAt;
         m_available = true;
         m_producerMs = telemetry.producerMs;
-        m_totalAvailable = totalAvailable;
-        m_networkMs = totalAvailable ? network : 0;
-        m_totalMs = totalAvailable ? telemetry.producerMs + network : 0;
         m_stages = telemetry.stages;
         m_lidarUsed = telemetry.lidarUsed;
     }
@@ -171,9 +164,9 @@ void LatencyFeed::expire()
         it = now - it.value() >= staleMs ? m_consumed.erase(it) : ++it;
     if (m_available && now - m_lastMatchAt >= staleMs) {
         m_available = false;
-        m_totalAvailable = false;
         m_stages.clear();
         m_totals.clear();
+        m_p95ProducerMs = 0;
         emit changed();
     }
 }

@@ -43,23 +43,18 @@ Rectangle {
         }
         Text {
             objectName: "latencyProducerText"
-            text: latencyFeed.available ? "Sensor producer: " + root.ms(latencyFeed.producerMs) : "Sensor producer: unavailable"
+            text: latencyFeed.available
+                  ? "Sensor total (excludes network): " + root.ms(latencyFeed.producerMs) + "  ·  p95: " + root.ms(latencyFeed.p95ProducerMs)
+                  : "Sensor total / p95: unavailable"
             color: latencyFeed.available ? root.diagnosticColor(latencyFeed.producerMs) : Theme.textMuted
-            font.pixelSize: 15
-        }
-        Text {
-            text: latencyFeed.totalAvailable
-                  ? "Software receipt-to-dashboard: " + root.ms(latencyFeed.totalMs) + "  ·  p95: " + root.ms(latencyFeed.p95TotalMs)
-                  : "Software receipt-to-dashboard / p95: unavailable"
-            color: latencyFeed.totalAvailable ? root.diagnosticColor(latencyFeed.totalMs) : Theme.textMuted
             font.pixelSize: 15
         }
         Item {
             id: totalGauge
             objectName: "latencyTotalGauge"
-            readonly property bool valueAvailable: latencyFeed.totalAvailable
+            readonly property bool valueAvailable: latencyFeed.available
             readonly property real fraction: valueAvailable
-                                             ? Math.min(1, (latencyFeed.totalMs / latencyFeed.redMs) / 1.5) : 0
+                                             ? Math.min(1, (latencyFeed.producerMs / latencyFeed.redMs) / 1.5) : 0
             width: parent.width
             height: 17
             Rectangle {
@@ -75,7 +70,7 @@ Rectangle {
                     objectName: "latencyGaugeFill"
                     width: parent.width * totalGauge.fraction
                     height: parent.height
-                    color: totalGauge.valueAvailable ? root.diagnosticColor(latencyFeed.totalMs) : "transparent"
+                    color: totalGauge.valueAvailable ? root.diagnosticColor(latencyFeed.producerMs) : "transparent"
                 }
                 Rectangle {
                     x: parent.width * (latencyFeed.yellowMs / latencyFeed.redMs) / 1.5
@@ -92,7 +87,7 @@ Rectangle {
                 Text {
                     objectName: "latencyGaugeLabel"
                     anchors.centerIn: parent
-                    text: totalGauge.valueAvailable ? "TOTAL " + root.ms(latencyFeed.totalMs) : "TOTAL UNAVAILABLE"
+                    text: totalGauge.valueAvailable ? "SENSOR TOTAL " + root.ms(latencyFeed.producerMs) : "TOTAL UNAVAILABLE"
                     color: totalGauge.valueAvailable ? "#102018" : Theme.textPrimary
                     font.pixelSize: 11
                     font.bold: true
@@ -100,12 +95,6 @@ Rectangle {
                     styleColor: totalGauge.valueAvailable ? "#eeeeee" : "#102018"
                 }
             }
-        }
-        Text {
-            text: latencyFeed.totalAvailable ? "Network + receive queue: " + root.ms(latencyFeed.networkMs)
-                                            : "Network + receive queue: unavailable (unsynced or invalid clock delta)"
-            color: Theme.textMuted
-            font.pixelSize: 13
         }
         Text {
             text: "Sensor stages (overlapping bars share the same time origin)"

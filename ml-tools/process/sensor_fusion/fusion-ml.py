@@ -24,11 +24,12 @@ for tool_path in (
     sys.path.insert(0, str(tool_path))
 
 import camera_models as ml
-from optional_debug import start_latency_publisher
+from optional_debug import start_debug_publisher, start_latency_publisher
 from stl27l_decoder import STL27LPacketDecoder, crc8
 import seg_lane_node as lane_node
+from lane_controllers import PurePursuit
 from eb_core import (
-    Odometry, Params, Planner, PointWindow, Tracker, apply_boxes, cluster, dashboard_objects,
+    Odometry, Params, Planner, PointWindow, SpeedController, Tracker, apply_boxes, cluster, dashboard_objects,
 )
 
 
@@ -193,6 +194,9 @@ def parser():
     p.add_argument("--seg-out-ll", default="out1")
     p.add_argument("--seg-threads", type=int, default=2)
     p.add_argument("--dashboard-host", help="send lidar and objects to this dashboard IP or hostname")
+    p.add_argument("--dashboard-demo", action="store_true",
+                   help="stationary bench planner and on-demand ML debug feeds")
+    p.add_argument("--planner-port", type=int, default=5609)
     p.add_argument("--lidar-port", type=int, default=5601)
     p.add_argument("--detection-port", type=int, default=5602)
     p.add_argument("--latency-port", type=int, default=5630,
@@ -212,8 +216,10 @@ def main():
             or not 0 < a.cam_fov < 180 or a.cam_height_m <= 0 or a.max_skew <= 0
             or a.snapshot_every < 0 or a.max_frames < 0 or a.left_id == a.right_id
             or not 0 <= a.left_id <= 255 or not 0 <= a.right_id <= 255
-            or not 1 <= a.latency_port <= 65535):
+            or not 1 <= a.latency_port <= 65535 or not 1 <= a.planner_port <= 65535):
         p.error("invalid geometry, timeout, frame count, controller IDs, or latency port")
+    if a.dashboard_demo and (not a.dashboard_host or a.can):
+        p.error("--dashboard-demo requires --dashboard-host and stationary mode without --can")
     import serial
     a.seg_letterbox = True
     seg, yolo = ml.SegNcnn(a), ml.YoloNcnn(a)
@@ -221,13 +227,21 @@ def main():
     ground = lane_node.Ground(a.width, a.height, a.cam_fov, a.cam_x, a.cam_height_m, a.cam_pitch)
     estimator = lane_node.LaneEstimator(ground, lane_args)
     params = Params()
+    if a.dashboard_demo:
+        params.v_set, params.front_m, params.rear_m = 2.24, 0.8, 0.8
     odo, tracker, window, planner = Odometry(), Tracker(), PointWindow(params), Planner(params)
+    controller = PurePursuit(0.775)
+    speed_controller = SpeedController(params.a_max, 0.6)
+    steer = nudge = 0.0
+    last_control = None
 
     run = Path(a.run_dir) / time.strftime("%Y%m%d-%H%M%S")
     run.mkdir(parents=True, exist_ok=False)
     log = (run / "fusion.jsonl").open("x", encoding="utf-8")
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM) if a.dashboard_host else None
     latency = start_latency_publisher(a.dashboard_host, a.latency_port) if a.dashboard_host and not a.no_latency else None
+    debug_image = start_debug_publisher(5620) if a.dashboard_demo else None
+    debug_boxes = start_debug_publisher(5622) if a.dashboard_demo else None
     stop = threading.Event()
     camera = cv2.VideoCapture(a.camera)
     port = bus = None
@@ -283,6 +297,8 @@ def main():
             scan_fresh = scan_sample is not None and now - scan_sample[0] <= params.lidar_timeout_s
             matched = (scan_fresh and now - frame_at <= 0.6
                        and abs(scan_sample[0] - frame_at) <= a.max_skew)
+            clusters = []
+            window_points = np.empty((0, 2), dtype=np.float32)
             # Missing motion invalidates motion-compensated history instead of assuming zero speed.
             if motion is None:
                 if motion_was_valid:
@@ -311,7 +327,9 @@ def main():
                 if scan_fresh and scan_sample[0] != last_scan:
                     window.add(scan_sample[0], scan_sample[1], odo)
                     last_scan = scan_sample[0]
-                tracker.update(cluster(window.current(now, odo), params.cell_m, params.min_points), now, odo)
+                window_points = window.current(now, odo)
+                clusters = cluster(window_points, params.cell_m, params.min_points)
+                tracker.update(clusters, now, odo)
                 if matched:
                     apply_boxes(tracker.tracks, boxes, a.cam_fov)
             active_lane = {k: lane[k] for k in ("valid", "offset", "heading", "curv", "conf")}
@@ -319,8 +337,13 @@ def main():
             objects = dashboard_objects(tracker.tracks) if motion is not None and scan_fresh else []
             fusion_end = time.monotonic()
             decision = None
-            if motion is not None and scan_fresh and lane["valid"] and now - frame_at <= 0.6:
-                d = planner.plan(now, motion[0], motion[1], tracker.tracks, active_lane, now - window.last_t)
+            d = None
+            valid_lane = lane["valid"] and now - frame_at <= 0.6
+            if a.dashboard_demo:
+                params.v_set = 2.24 if valid_lane else 0.0
+            if motion is not None and (a.dashboard_demo or (scan_fresh and valid_lane)):
+                d = planner.plan(now, motion[0], motion[1], tracker.tracks,
+                                 active_lane if valid_lane else None, now - window.last_t)
                 decision = {"state": d.state, "target_speed": d.v_target, "nudge": d.nudge}
             planner_end = time.monotonic()
             scan = scan_sample[1] if scan_fresh else np.empty((0, 2), dtype=np.float32)
@@ -369,6 +392,43 @@ def main():
                         stages.append(stage("Planner", fusion_end, planner_end))
                     latency.send({"version": 1, **detection["latency_id"], "producer_ms": (sent_at - origin) * 1000,
                                   "sent_unix_ms": sent_unix_ms, "stages": stages, "lidar_used": lidar_used})
+                if a.dashboard_demo:
+                    points = window_points if scan_fresh else np.empty((0, 2), dtype=np.float32)
+                    if len(points) > 700:
+                        points = points[:: -(-len(points) // 700)]
+                    debug = {"state": d.state if d else "UNAVAILABLE", "v": motion[0],
+                             "v_target": d.v_target if d else 0.0, "nudge": d.nudge if d else 0.0,
+                             "a_req": d.a_req if d else None, "gap": d.gap if d else None,
+                             "lane": active_lane if d and valid_lane else None, "pts": points.tolist(),
+                             "kart": [params.kart_width, params.front_m, params.rear_m, params.margin],
+                             "mode": "stationary-bench", "control": "observation-only"}
+                    if d:
+                        dt = min(max(now - last_control, 0.001), 0.5) if last_control is not None else 0.001
+                        nudge += max(-0.5 * dt, min(0.5 * dt, d.nudge - nudge))
+                        if valid_lane:
+                            desired = controller.update(active_lane["offset"] + nudge, active_lane["heading"],
+                                                        max(6.0, 1.1 * motion[0]), active_lane.get("curv", 0),
+                                                        motion[0], 1.0, math.radians(25), dt)
+                            steer += max(-2.5 * dt, min(2.5 * dt, desired - steer))
+                            debug["steer"] = steer
+                        else:
+                            steer = 0.0
+                        throttle, brake = speed_controller.update(motion[0], d.v_target, d.a_brake, dt)
+                        debug.update(throttle=throttle, brake=brake)
+                        last_control = now
+                    else:
+                        steer = nudge = 0.0
+                        last_control = None
+                        controller = PurePursuit(0.775)
+                        speed_controller = SpeedController(params.a_max, 0.6)
+                    sock.sendto(json.dumps(debug, allow_nan=False).encode(), (a.dashboard_host, a.planner_port))
+                    if debug_image is not None and debug_image.ready():
+                        try:
+                            debug_image.send(lane_node.encode_debug_image(image, da, ll))
+                        except (ValueError, cv2.error) as exc:
+                            print(f"ML debug image failed: {exc}", file=sys.stderr, flush=True)
+                    if debug_boxes is not None and debug_boxes.ready():
+                        debug_boxes.send(b"J" + json.dumps(boxes, allow_nan=False).encode())
             frame_count += 1
             if a.snapshot_every and frame_count % a.snapshot_every == 0:
                 display = lane_node.render(image, da, ll, estimator, lane, 0, (now - frame_at) * 1000)
@@ -380,7 +440,9 @@ def main():
             print(f"frame={frame_count} age={now-frame_at:.2f}s lidar={'fresh' if scan_fresh else 'STALE'} "
                   f"motion={'ok' if motion else 'UNAVAILABLE'} lane={lane['valid']} boxes={len(boxes['boxes'])} "
                   f"box_match={'eligible' if matched else 'skipped'} "
-                  f"tracks={len(objects)} decision={decision['state'] if decision else 'unavailable'}", flush=True)
+                  f"scan_points={len(scan)} planner_points={len(window_points)} clusters={len(clusters)} "
+                  f"tracks={len(objects)} fused={sum(obj['src'] == 'fused' for obj in objects)} "
+                  f"decision={decision['state'] if decision else 'unavailable'}", flush=True)
     finally:
         stop.set()
         for worker in workers:
@@ -397,6 +459,10 @@ def main():
                 sock.close()
         if latency is not None:
             latency.close()
+        if debug_image is not None:
+            debug_image.close()
+        if debug_boxes is not None:
+            debug_boxes.close()
         log.close()
 
 

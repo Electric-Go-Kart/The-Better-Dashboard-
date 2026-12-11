@@ -144,7 +144,7 @@ int main(int argc, char **argv)
                     {"canStatus", "offline"}, {"canOnline", false}});
     engine.rootContext()->setContextProperty("canController",
         QVariantMap{{"debugFramesEnabled", false}, {"debugFrameLog", ""}});
-    LatencyFeed latency(false, 10, 20);
+    LatencyFeed latency(10, 20);
     QUdpSocket reservation;
     if (!reservation.bind(QHostAddress::LocalHost, quint16(0))) qFatal("port reservation failed");
     const quint16 latencyPort = reservation.localPort();
@@ -182,7 +182,7 @@ int main(int argc, char **argv)
     auto *producerText = panel->findChild<QObject *>("latencyProducerText");
     if (!gauge || !gauge->isVisible() || !gaugeFill || !gaugeLabel || !producerText)
         qFatal("latency gauge not visible");
-    latency.detectionApplied("ui-test", 1, QDateTime::currentMSecsSinceEpoch());
+    latency.detectionApplied("ui-test", 1);
     QJsonObject stage{{"name", "YOLO"}, {"start_ms", 5}, {"end_ms", 20},
                       {"details_ms", QJsonObject{{"preprocess", 2}, {"ncnn_extract", 8}}}};
     QJsonObject telemetry{{"version", 1}, {"session", "ui-test"}, {"seq", 1},
@@ -195,20 +195,21 @@ int main(int argc, char **argv)
     auto *details = findVisualItem(panel, "latencyStageDetails");
     if (!details || !details->property("text").toString().contains("preprocess: 2.0 ms"))
         qFatal("latency stage details not displayed");
-    if (gauge->property("valueAvailable").toBool() || gauge->property("fraction").toDouble() != 0
-        || gaugeLabel->property("text").toString() != "TOTAL UNAVAILABLE"
-        || !producerText->property("text").toString().contains("30.0 ms"))
-        qFatal("unsynced gauge must be unavailable with producer timing separate");
+    if (!gauge->property("valueAvailable").toBool() || gauge->property("fraction").toDouble() != 1
+        || gaugeLabel->property("text").toString() != "SENSOR TOTAL 30.0 ms"
+        || !producerText->property("text").toString().contains("excludes network")
+        || !producerText->property("text").toString().contains("p95: 30.0 ms"))
+        qFatal("sensor total and p95 must display without synchronized clocks");
 
-    LatencyFeed synced(true, 10, 20);
+    LatencyFeed thresholdFeed(10, 20);
     if (!reservation.bind(QHostAddress::LocalHost, quint16(0))) qFatal("port reservation failed");
     const quint16 syncedPort = reservation.localPort();
     reservation.close();
-    if (!synced.listen(syncedPort)) qFatal("synced latency bind failed");
-    engine.rootContext()->setContextProperty("latencyFeed", &synced);
-    synced.detectionApplied("ui-test", 2, 1005);
+    if (!thresholdFeed.listen(syncedPort)) qFatal("latency bind failed");
+    engine.rootContext()->setContextProperty("latencyFeed", &thresholdFeed);
+    thresholdFeed.detectionApplied("ui-test", 2);
     telemetry["seq"] = 2;
-    telemetry["producer_ms"] = 10;
+    telemetry["producer_ms"] = 15;
     telemetry["sent_unix_ms"] = 1000;
     telemetry["stages"] = QJsonArray{};
     sender.writeDatagram(QJsonDocument(telemetry).toJson(QJsonDocument::Compact),
@@ -217,16 +218,17 @@ int main(int argc, char **argv)
     if (!gauge->property("valueAvailable").toBool()
         || qAbs(gauge->property("fraction").toDouble() - 0.5) > 0.001
         || gaugeFill->property("color").value<QColor>() != QColor("#f2bf63")
-        || gaugeLabel->property("text").toString() != "TOTAL 15.0 ms")
-        qFatal("synced gauge did not use configured yellow threshold");
-    synced.detectionApplied("ui-test", 3, 1200);
+        || gaugeLabel->property("text").toString() != "SENSOR TOTAL 15.0 ms")
+        qFatal("sensor gauge did not use configured yellow threshold");
+    thresholdFeed.detectionApplied("ui-test", 3);
     telemetry["seq"] = 3;
+    telemetry["producer_ms"] = 30;
     sender.writeDatagram(QJsonDocument(telemetry).toJson(QJsonDocument::Compact),
                          QHostAddress::LocalHost, syncedPort);
     wait(100);
     if (gauge->property("fraction").toDouble() != 1
         || gaugeFill->property("color").value<QColor>() != QColor("#ff7b7b")
-        || gaugeLabel->property("text").toString() != "TOTAL 210.0 ms")
+        || gaugeLabel->property("text").toString() != "SENSOR TOTAL 30.0 ms")
         qFatal("gauge must saturate and use configured red threshold");
     auto *latencyClose = panel->findChild<QObject *>("closeLatency");
     if (!latencyClose || !QMetaObject::invokeMethod(latencyClose, "clicked"))

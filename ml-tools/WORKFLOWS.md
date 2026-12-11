@@ -27,6 +27,9 @@ cd ~/gokart-tools
 # Stationary bench only; sends LiDAR and detections to the Mac or dashboard Pi.
 python process/sensor_fusion/fusion-ml.py --dashboard-host RECEIVER_IP --snapshot-every 30
 
+# Stationary dashboard demo: planner, on-demand ML debug, and latency together.
+python process/sensor_fusion/fusion-ml.py --dashboard-host RECEIVER_IP --dashboard-demo
+
 # Optional CAN telemetry observation:
 python process/sensor_fusion/fusion-ml.py --can can0 --dashboard-host RECEIVER_IP
 ```
@@ -56,9 +59,20 @@ The sender uses the dashboard's existing UDP LiDAR port 5601 and detection
 port 5602; on the receiving dashboard set `DASH_SENSOR_BIND_ADDRESS` to its
 Ethernet IP (or `0.0.0.0` on a trusted network). This requires the updated
 dashboard build; the old default binds only to localhost. Do not run competing
-feed producers or `DASH_BEV_DEMO`. UDP has no authentication. The current
-dashboard does not show the camera or lane image, and its detection feed does
-not automatically clear objects if the sender crashes or the network drops.
+feed producers or `DASH_BEV_DEMO`. UDP has no authentication. The dashboard's
+detection feed does not automatically clear objects if the sender crashes or
+the network drops.
+
+With `--dashboard-demo`, this same process also publishes the planner overlay
+to UDP 5609 and answers ML Debug requests on UDP 5620 and 5622. Open ML Debug
+with the sensor Pi's address to see the segmentation image and YOLO boxes.
+The planner's speed and yaw are assumed zero; its target speed and control
+indicators are illustrative only and no actuator commands are sent. The demo
+requires `--dashboard-host` and cannot be combined with `--can`. It does not
+run the separate bench service, which would compete for the same sensors.
+Without a valid lane estimate it reports steering unavailable and a zero
+target speed instead of drawing an invented lane. The service log includes
+scan-point, planner-point, cluster, track and fused-track counts for diagnosis.
 
 With `--dashboard-host`, the fusion process also sends optional timing
 telemetry to UDP 5630 (`--latency-port` changes the port; `--no-latency`
@@ -69,7 +83,7 @@ them. Timing publication is separate from sensor output and does not control
 the vehicle.
 
 To preview the latency view without sensors, start the dashboard on the same
-machine with `DASH_LATENCY_CLOCK_SYNCED=1`, then run:
+machine, then run:
 
 ```bash
 python visualization/latency/latency_demo.py
@@ -85,10 +99,9 @@ measurements.
 
 The measurements start when software receives the camera frame or completes
 the latest LiDAR scan, not at camera exposure or at every LiDAR point. Tracker
-history may include older scans. The dashboard can show the matched detection's
-software receipt-to-dashboard time only when both hosts have synchronized
-clocks and the dashboard is started with `DASH_LATENCY_CLOCK_SYNCED=1`;
-otherwise network and end-to-end times are unavailable. This is diagnostic
+history may include older scans. The dashboard shows the sensor's producer
+total and p95 without requiring synchronized clocks. These exclude network
+transfer, dashboard receive time and display rendering. This is diagnostic
 instrumentation, not a safety assessment or a physical screen-display timing.
 The dashboard's illustrative yellow and red thresholds default to 100 and
 200 ms and can be changed with `DASH_LATENCY_YELLOW_MS` and
