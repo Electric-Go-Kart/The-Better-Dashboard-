@@ -3,9 +3,11 @@
 
 #include <QObject>
 #include <deque>
+#include <QQmlEngine>
 
 class MotorDataProcessor : public QObject {
     Q_OBJECT
+    QML_ELEMENT
 
 public:
     explicit MotorDataProcessor(QObject *parent = nullptr);
@@ -17,6 +19,7 @@ public:
     float getInstantPower() const { return instantPower; }
     float getEnergyUsedWh() const { return energyUsedWh; }
     float getStateOfCharge() const { return stateOfCharge; }
+    int getRpm() const { return rpm; }
 
 signals:
     void rpmUpdated(int rpm);

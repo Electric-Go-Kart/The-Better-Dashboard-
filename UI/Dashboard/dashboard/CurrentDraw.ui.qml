@@ -8,50 +8,79 @@ Check out https://doc.qt.io/qtcreator/creator-quick-ui-forms.html for details on
 */
 import QtQuick
 import QtQuick.Controls
+import QMLCDash
+import "Theme.js" as Theme
 
 Item {
     id: currentDraw
-    width: 20
-    height: 400
+    width: 150
+    height: 42
     property real level: 0   // starts at 100%
+    property bool useRightMotor: false
+    property bool demoMode: false
+    property real demoLevel: 0
+
+    function displayLevel() {
+        return demoMode ? demoLevel : level
+    }
 
         Connections {
             target: dashboardController
-            function onCurrentChanged(current) {
-                currentDraw.level = current; // updated directly from MotorDataProcessor via DashboardController
+            function onLeftCurrentChanged(current) {
+                if (!currentDraw.useRightMotor) {
+                    currentDraw.level = current;
+                }
+            }
+            function onRightCurrentChanged(current) {
+                if (currentDraw.useRightMotor) {
+                    currentDraw.level = current;
+                }
             }
         }
 
     Rectangle {
         id: frame
-        color: "#030303"
+        color: Theme.surface
         radius: 7
         anchors.fill: parent
+        border.width: 1
+        border.color: Theme.csuGold
 
         Rectangle {
             id: fillBar
             x: 0
-            width: 20
+            height: parent.height
             //height: dashboardcontroller.charge
             //color: "#0f3704"
-            anchors.bottom: parent.bottom
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
             gradient: Gradient {
                 GradientStop {
                     position: 0
-                    color: "#d81505"
+                    color: Theme.warning
+                }
+
+                GradientStop {
+                    position: 0.72
+                    color: "#C87726"
+                }
+
+                GradientStop {
+                    position: 0.9
+                    color: "#8A4618"
                 }
 
                 GradientStop {
                     position: 1
-                    color: "#c65c03"
+                    color: "#5C2A0E"
                 }
-                orientation: Gradient.Vertical
+                orientation: Gradient.Horizontal
             }
 
-            height: parent.height * (currentDraw.level / 40)
+            width: (parent.width - 6) * (Math.min(Math.max(currentDraw.displayLevel(), 0), 100) / 100)
             radius: 7
 
-            Behavior on height {
+            Behavior on width {
                 NumberAnimation {
                     duration: 300
                     easing.type: Easing.OutQuad
@@ -61,10 +90,9 @@ Item {
 
         Text {
             anchors.centerIn: parent
-            text: currentDraw.level + "A"
-            color: "white"
-            font.pixelSize: 20
-            rotation: 90
+            text: (currentDraw.displayLevel()).toFixed(1) + "A"
+            color: Theme.textPrimary
+            font.pixelSize: 18
             font.bold: true
         }
     }

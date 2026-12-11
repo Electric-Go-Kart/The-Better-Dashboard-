@@ -8,30 +8,39 @@ Check out https://doc.qt.io/qtcreator/creator-quick-ui-forms.html for details on
 */
 import QtQuick
 import QtQuick.Controls
+import QMLCDash
+import "Theme.js" as Theme
 
 Item {
     id: root
     width: 100
     height: 40
+    property bool reverseEnabled: dashboardController.reverseEnabled
 
     Button {
         id: directionButton
         visible: true
-        // Temporary test variable — REMOVE later
-        property bool fakeDirection: true
         opacity: 1
-        //onClicked: dashboardcontroller.updateDirection
-        text: /*dashboardcontroller.getDirection*/  fakeDirection ? "Forward" : "Reverse"
+        text: root.reverseEnabled ? "Reverse" : "Forward"
         anchors.fill: parent
         rotation: 0
         flat: false
+        onClicked: dashboardController.toggleDirection()
+        contentItem: Text {
+            text: directionButton.text
+            color: "#F3F7F2"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 16
+            font.bold: true
+        }
 
         background: Rectangle {
             id: bg
             radius: 10
-            color: fakeDirection ? "#2ecc71" : "#e74c3c" // green / red
+            color: root.reverseEnabled ? Theme.danger : Theme.csuGreenBright
             border.width: 2
-            border.color: "#222"
+            border.color: Theme.csuGold
 
             // Press feedback — slightly shrink on touch
             scale: directionButton.down ? 0.95 : 1.0
@@ -51,12 +60,5 @@ Item {
                 }
             }
         }
-
-        TapHandler {
-            id: tapper
-            onTapped: directionButton.fakeDirection = !directionButton.fakeDirection
-        }
-
-        //onClicked: controller.requestDirectionChange()
     }
 }

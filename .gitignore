@@ -80,3 +80,35 @@ CMakeLists.txt.user*
 .rcc/
 .uic/
 /build*/
+runs/
+
+# Python
+# ------
+__pycache__/
+*.py[cod]
+.venv*/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ML models and harness output (kept outside git except optimization folders)
+*.pth
+*.pt
+*.onnx
+*.param
+*.bin
+!/ml-tools/models/twinlite_opt/**/*.pth
+!/ml-tools/models/twinlite_opt/**/*.pt
+!/ml-tools/models/twinlite_opt/**/*.onnx
+!/ml-tools/models/twinlite_opt/**/*.param
+!/ml-tools/models/twinlite_opt/**/*.bin
+!/ml-tools/models/yolo_opt/**/*.pth
+!/ml-tools/models/yolo_opt/**/*.pt
+!/ml-tools/models/yolo_opt/**/*.onnx
+!/ml-tools/models/yolo_opt/**/*.param
+!/ml-tools/models/yolo_opt/**/*.bin
+
+# Harness output
+/ml-tools/_out/
+/presentation/

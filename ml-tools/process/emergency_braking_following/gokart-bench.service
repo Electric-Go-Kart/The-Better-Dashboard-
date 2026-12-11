@@ -1,0 +1,14 @@
+[Unit]
+Description=Go-kart stationary bench sensor and planner
+After=network.target
+
+[Service]
+Type=simple
+User=user
+WorkingDirectory=/home/user/gokart-tools
+ExecStart=/home/user/gokart-tools/.venv/bin/python -u process/emergency_braking_following/pi_setup.py bench --dashboard-host 192.168.77.1 --seg-param models/twinlite_opt/out/nano_384x640.ncnn.param --seg-bin models/twinlite_opt/out/nano_384x640.ncnn.bin --yolo-repo models/yolo_opt --yolo-param models/yolo_opt/yolo-fastestv2-opt.param --yolo-bin models/yolo_opt/yolo-fastestv2-opt.bin
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

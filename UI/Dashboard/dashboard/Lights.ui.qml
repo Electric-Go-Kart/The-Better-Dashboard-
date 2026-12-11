@@ -8,29 +8,39 @@ Check out https://doc.qt.io/qtcreator/creator-quick-ui-forms.html for details on
 */
 import QtQuick
 import QtQuick.Controls
+import QMLCDash
+import "Theme.js" as Theme
 
 Item {
     id: root
     width: 100
     height: 40
+    property bool lightsEnabled: dashboardController.lightsEnabled
 
     Button {
         id: lightsButton
         visible: true
-        // Temporary test variable — REMOVE later
-        property bool fakeLights: true
         opacity: 1
-        text: /*dashboardcontroller.Lights*/ fakeLights ? "Lights ON" : "Lights OFF"
+        text: "Lights"
         anchors.fill: parent
         rotation: 0
         flat: false
+        onClicked: dashboardController.toggleLights()
+        contentItem: Text {
+            text: lightsButton.text
+            color: "#F3F7F2"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 16
+            font.bold: true
+        }
 
         background: Rectangle {
             id: bg
             radius: 10
-            color: fakeLights ? "#2ecc71" : "#e74c3c" // green / red
+            color: root.lightsEnabled ? Theme.csuGreenBright : Theme.panelDark
             border.width: 2
-            border.color: "#222"
+            border.color: Theme.csuGold
 
             // Press feedback — slightly shrink on touch
             scale: lightsButton.down ? 0.95 : 1.0
@@ -49,11 +59,6 @@ Item {
                     easing.type: Easing.InOutQuad
                 }
             }
-        }
-
-        TapHandler {
-            id: tapper
-            onTapped: lightsButton.fakeLights = !lightsButton.fakeLights
         }
     }
 }

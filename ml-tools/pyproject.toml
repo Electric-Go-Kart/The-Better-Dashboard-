@@ -1,0 +1,13 @@
+[project]
+name = "gokart-pi-ml"
+version = "0.1.0"
+description = "Pi-side perception and planning tools for the gokart"
+requires-python = ">=3.11"
+dependencies = [
+    "ncnn>=1.0.20240410",
+    "numpy>=1.26",
+    "opencv-python-headless>=4.10,<5",
+]
+
+[tool.uv]
+package = false
