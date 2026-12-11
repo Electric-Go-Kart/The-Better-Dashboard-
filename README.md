@@ -15,6 +15,10 @@ cmake -S . -B build/dashboard
 cmake --build build/dashboard
 ```
 
+The build also includes `vescCanSim`, a standalone single-motor VESC simulator.
+Its status-frame format and default controller ID differ from the dashboard's
+dual-motor CAN interface, so it is not a drop-in dashboard telemetry source.
+
 If CMake cannot locate Qt, set `CMAKE_PREFIX_PATH` to the Qt installation for
 your compiler and platform.
 

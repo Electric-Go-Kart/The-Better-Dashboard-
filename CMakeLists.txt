@@ -12,6 +12,10 @@ qt_add_executable(appQMLCDash
     main.cpp
 )
 
+qt_add_executable(vescCanSim
+    tools/vesc_can_sim.cpp
+)
+
 qt_add_qml_module(appQMLCDash
     URI QMLCDash
     VERSION 1.0
@@ -74,8 +78,18 @@ target_link_libraries(appQMLCDash
     PRIVATE Qt6::Quick Qt${QT_VERSION_MAJOR}::SerialBus Qt6::Network Qt6::SerialPort
 )
 
+target_link_libraries(vescCanSim
+    PRIVATE Qt6::Core Qt${QT_VERSION_MAJOR}::SerialBus
+)
+
 include(GNUInstallDirs)
 install(TARGETS appQMLCDash
+    BUNDLE DESTINATION .
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+
+install(TARGETS vescCanSim
     BUNDLE DESTINATION .
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
